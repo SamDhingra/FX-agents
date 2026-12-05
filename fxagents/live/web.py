@@ -22,7 +22,8 @@ from collections import deque
 from pathlib import Path
 
 from fastapi import HTTPException, Request
-from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, RedirectResponse
+from ..dashboard.jsonsafe import JSONResponse
 
 from .auth import AuthStore, otpauth_uri, store_for
 from .members import RISK_STATEMENT, MemberStore, check_key

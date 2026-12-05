@@ -23,7 +23,8 @@ from . import analysis, biasgrid, extras, ghosts, insights
 from .ask import Asker
 from .lessons import LessonWriter
 from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
-from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse
+from .jsonsafe import JSONResponse, dumps as jdumps
 from ..timeutil import tfloor
 
 STATIC = Path(__file__).parent / "static"
@@ -333,7 +334,7 @@ def build_app(ctx) -> FastAPI:
                 out["lesson"] = await lw.for_trade(c, trade_id)     # a closed trade without one gets it now
             except Exception:  # noqa: BLE001 — never fail the story over a lesson
                 pass
-        return JSONResponse(json.loads(json.dumps(out, default=str)))
+        return JSONResponse(json.loads(jdumps(out)))
 
     @app.get("/api/bars")
     async def api_bars(request: Request, symbol: str, start: str, end: str):
@@ -349,12 +350,12 @@ def build_app(ctx) -> FastAPI:
         need(request)
         body = await request.json()
         out = await asker.answer(str(body.get("question", "")), body.get("history") or [])
-        return JSONResponse(json.loads(json.dumps(out, default=str)))
+        return JSONResponse(json.loads(jdumps(out)))
 
     @app.get("/api/timeline")
     async def api_timeline(request: Request, day: str | None = None):
         need(request)
-        return JSONResponse(json.loads(json.dumps(extras.timeline(ctx, bk(request), day), default=str)))
+        return JSONResponse(json.loads(jdumps(extras.timeline(ctx, bk(request), day))))
 
     @app.get("/api/atlas")
     async def api_atlas(request: Request):
@@ -382,7 +383,7 @@ def build_app(ctx) -> FastAPI:
     @app.get("/api/recap")
     async def api_recap(request: Request, day: str | None = None, ai: int = 0):
         need(request)
-        rc = json.loads(json.dumps(extras.recap(ctx, day), default=str))
+        rc = json.loads(jdumps(extras.recap(ctx, day)))
         if ai:
             rc.update(await asker.narrate(rc))
         else:
@@ -471,7 +472,7 @@ def build_app(ctx) -> FastAPI:
         out["recent"] = dscore.recent_reviews(c.journal, 50)
         out["config"] = {"enabled": bool(dyn.get("enabled")), "books": dyn.get("books"), "claude_model": dyn.get("claude_model"),
                          "openai_model": dyn.get("openai_model") or None, "prompt_version": PROMPT_VERSION}
-        return JSONResponse(json.loads(json.dumps(out, default=str)))
+        return JSONResponse(json.loads(jdumps(out)))
 
     @app.get("/api/bias_grid")
     async def api_bias_grid(request: Request):
@@ -642,7 +643,7 @@ def build_app(ctx) -> FastAPI:
         await websocket.accept()
         try:
             while True:
-                await websocket.send_text(json.dumps(snapshot(c), default=str))
+                await websocket.send_text(jdumps(snapshot(c)))
                 await asyncio.sleep(1.0)
         except (WebSocketDisconnect, RuntimeError):
             return
