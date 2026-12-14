@@ -329,7 +329,8 @@ class ShadowFeedAgent(Agent):
 
 
 MODES = ("hourly_pick", "setup_first", "playbook", "playbook_regime", "playbook_allhours", "playbook_nobias", "playbook_regime_nobias",
-         "playbook_nobias_allhours", "h1_vol_trend", "ema21_rsi55", "gold_breakout", "daily_rsi2_adx2", "c10_afternoon")
+         "playbook_nobias_allhours", "h1_vol_trend", "ema21_rsi55", "gold_breakout", "daily_rsi2_adx2", "c10_afternoon",
+         "yen_short")
 PLAYBOOK_MODES = ("playbook", "playbook_regime", "playbook_allhours", "playbook_nobias", "playbook_regime_nobias",
                   "playbook_nobias_allhours")
 NOBIAS_MODES = ("playbook_nobias", "playbook_regime_nobias", "playbook_nobias_allhours")   # the hard bias rule switched off (paper)
@@ -417,6 +418,9 @@ def build_shadow(main: Ctx, equity: float, mode: str | None = None, first: bool 
     elif mode == "gold_breakout":
         from .breakout_trader import BreakoutTrader
         trader = BreakoutTrader(sctx)
+    elif mode == "yen_short":                    # Dec 14 2026: short USDJPY after the Tokyo fixing (fx_clock test)
+        from .gotobi_trader import GotobiShortTrader
+        trader = GotobiShortTrader(sctx)
     elif mode in PLAYBOOK_MODES:
         from .playbook_trader import PlaybookHolder, PlaybookTrader
         sctx.playbook = getattr(main, "playbook", None) or PlaybookHolder()

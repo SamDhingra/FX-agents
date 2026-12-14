@@ -35,10 +35,10 @@ def closed_trade(j, tid="t1", opened="2026-11-02 09:00", closed="2026-11-02 10:3
 
 def test_one_dashboard_for_the_owner_and_hidden_instruments(tmp_path, monkeypatch):
     c, ctx, au, so, sm = live_client(tmp_path, monkeypatch)
-    ctx.cfg["live_app"]["hide"] = ["US30", "US2000"]
+    ctx.cfg["live_app"]["hide"] = ["US30", "US2000", "USDJPY"]
     login(c, "sam", "owner password 123", so)
     page = c.get("/").text                               # Dec 14 2026: the full dashboard is the only owner page
-    assert "live_owner.js" in page and '"hide": ["US30", "US2000"]' in page
+    assert "live_owner.js" in page and '"hide": ["US30", "US2000", "USDJPY"]' in page
     assert c.get("/classic").status_code in (401, 403, 404)
     desk = c.get("/api/live/desk").json()
     assert {m["symbol"] for m in desk["markets"]} == {"XAUUSD", "NDQ"}           # hidden ones are not on the desk

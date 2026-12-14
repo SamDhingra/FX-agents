@@ -71,6 +71,19 @@ instruments:
     optional: true              # if this OANDA account doesn't offer US2000_USD, it is dropped with a warning (no start-up failure)
   # Forex majors (EURUSD/GBPUSD/AUDUSD) were removed in Oct 2026: watch-only since they were added, never traded,
   # and clearly negative after OANDA spreads in every test. To watch one again, add it here with `trade: false`.
+  USDJPY:                       # Dec 14 2026: only for the `yen_short` paper book (fx_clock test passed, narrowly).
+    trade: false                # never traded on the account; no hourly pick, no playbook
+    research: false             # kept out of the 90-day setup map and the research grid
+    optional: true
+    contract: {secType: CASH, symbol: USD, currency: JPY, exchange: IDEALPRO}
+    multiplier: 0.0067          # quoted in yen: ≈ USD per 1-yen move per unit (1/150). The book sizes with the same
+                                # number, so a full stop costs exactly its risk_pct; unit counts are approximate
+    tick_size: 0.001
+    commission_per_unit: 0
+    max_units: 5000000
+    sim_start_price: 150
+    sim_daily_vol: 0.006
+    oanda: {instrument: USD_JPY, multiplier: 0.0067, commission_per_unit: 0, max_units: 5000000}
 
 timeframes:
   entry: [5min, 15min]    # every strategy runs on both; the 5m and 15m versions compete each hour
@@ -335,11 +348,16 @@ shadow:
     symbols: [XAUUSD]           # BTC: the OANDA account can't trade it (Oct 20 2026) — backtester only
     risk_pct: 0.001             # 0.10% of the book's equity at the 3-ATR protective stop
     stop_atr: 3.0
+  yen_short:                    # Dec 14 2026: short USDJPY 9:55 → 10:30 Tokyo on settlement days, 0.5% stop, rules frozen
+                                # (agents/gotobi_trader.py). Passed 2021–Sep 2026 narrowly (+0.026R, 95% +0.003 … +0.049,
+                                # +1.31 bps after OANDA's spread) → forward record on paper, the second hurdle
+    symbols: [USDJPY]
+    risk_pct: 0.005
   c10_afternoon:                # ChatGPT's C10 v2 (morning direction held to 13:00 → continue to 15:45) on paper, rules
                                 # frozen (agents/c10_trader.py); passed 2021–Sep 2026 NDQ, vault +0.082R not significant
     symbols: [NDQ]
     risk_pct: 0.005             # 0.50% of the book's equity at the 1.25-ATR stop (Nov 9 2026, Sam: was 0.10%)
-  modes: [playbook, playbook_allhours, playbook_nobias, playbook_nobias_allhours, h1_vol_trend, ema21_rsi55, gold_breakout, daily_rsi2_adx2, c10_afternoon]  # shadow books (Nov 5 2026: the chop filter is gone — the 'Playbook + chop filter' book (playbook_regime) was removed, and the chop + no-bias + all-hours book lost its chop filter and is now playbook_nobias_allhours = bias rule off, entries 20:00 → 15:50, continuing that book's journal (see shadow.db_paths)); playbook_allhours = the playbook with entries 20:00 → 15:50 NY, no session gaps; playbook_nobias = the playbook with the bias rule off (both Oct 29 2026, paper) (overrides `mode`); several run side by side, each with its own journal.
+  modes: [playbook, playbook_allhours, playbook_nobias, playbook_nobias_allhours, h1_vol_trend, ema21_rsi55, gold_breakout, daily_rsi2_adx2, c10_afternoon, yen_short]  # shadow books (Nov 5 2026: the chop filter is gone — the 'Playbook + chop filter' book (playbook_regime) was removed, and the chop + no-bias + all-hours book lost its chop filter and is now playbook_nobias_allhours = bias rule off, entries 20:00 → 15:50, continuing that book's journal (see shadow.db_paths)); playbook_allhours = the playbook with entries 20:00 → 15:50 NY, no session gaps; playbook_nobias = the playbook with the bias rule off (both Oct 29 2026, paper) (overrides `mode`); several run side by side, each with its own journal.
                                   # setup_first was dropped in Oct 2026 (−10R over 35 live trades);
                                   # the first keeps db_path / journal_shadow.sqlite, others journal_<mode>.sqlite
   db_paths: {playbook_nobias_allhours: data/journal_playbook_regime_nobias.sqlite}   # Nov 5 2026: renamed book keeps its record
@@ -349,6 +367,7 @@ shadow:
     NDQ: 2.30                   # (was 0.40 / 1.50 / 2.50 — estimates that understated real costs)
     US30: 3.00
     US2000: 0.40                # measured Nov 10 2026: median of the last 90 days of 1-minute history (90th pct 0.5)
+    USDJPY: 0.019               # 1.26 bps at 150: OANDA's median spread at 9:55 Tokyo, 2021–2026 (fx_clock test)
   # db_path: data/journal_shadow.sqlite   # default: next to the main journal
 
 # ── Playbook strategy (selector.mode or shadow.mode = playbook) ──

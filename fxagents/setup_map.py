@@ -274,6 +274,8 @@ class SetupMapAgent:
             except Exception as e:  # noqa: BLE001
                 log.warning("instrument specs: %s", e)
             for sym, name in feed.syms.items():
+                if (self.cfg["instruments"].get(sym) or {}).get("research", True) is False:
+                    continue                                  # Dec 14 2026: a paper book's pair, not researched
                 m1 = feed._frame(await feed._paged(name, "M1", now - pd.Timedelta(days=days)))
                 h1 = feed._frame(await feed._paged(name, "H1", now - pd.Timedelta(days=days + 45)), vol=False)
                 out[sym] = (m1, h1)
@@ -284,7 +286,8 @@ class SetupMapAgent:
                 await asyncio.sleep(0)
             return out, f"OANDA {days}-day 1-minute history"
         store = self.ctx.store                               # sim / IBKR: whatever the bar store holds
-        return {sym: (store.m1(sym), store.h1(sym)) for sym in self.cfg["instruments"]}, "bar store (live history)"
+        return {sym: (store.m1(sym), store.h1(sym)) for sym, ic in self.cfg["instruments"].items()
+                if ic.get("research", True) is not False}, "bar store (live history)"
 
     async def _build(self):
         t0 = time.time()

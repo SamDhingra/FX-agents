@@ -559,7 +559,8 @@ def run_job_frame(args) -> pd.DataFrame:
 def run_all(cfg, symbols=None, tfs=None, classes=None, workers: int = 2, merge: bool = False) -> pd.DataFrame:
     """merge=True (Nov 10 2026): research only `symbols` and replace just their rows in the existing trades.pkl, so the
     other instruments keep their current research (and their playbook cells)."""
-    symbols = symbols or [s for s in cfg["instruments"] if (history_dir(cfg) / f"{s}.pkl").exists()]
+    symbols = symbols or [s for s, ic in cfg["instruments"].items() if ic.get("research", True) is not False
+                          and (history_dir(cfg) / f"{s}.pkl").exists()]
     if merge and not tfs:                         # same timeframes as the research being merged into
         try:
             tfs = json.loads((research_dir(cfg) / "trades_meta.json").read_text()).get("tfs")
