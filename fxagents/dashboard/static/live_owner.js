@@ -41,6 +41,7 @@ const PAGES = {
   desk: ["Live desk", "Account, limits, open trades with one-tap controls, and the checklist before the next trade."],
   journal: ["Journal & review", "Tag, grade and annotate every live trade; see which habits make and cost money."],
   lcompare: ["Live vs paper", "The real account next to its paper books — by book, by instrument, over time."],
+  risk: ["Risk", "Risk per trade for each book and the account limits, inside the ceilings set on the server."],
   members: ["Members", "Invites, approvals, copy switch and the audit log."],
   account: ["Account security", "Your sign-ins, password and sessions."]};
 const main = $("#workspace");
@@ -48,20 +49,22 @@ for(const [p, [t, d]] of Object.entries(PAGES)){
   titles[p] = t; pageDescriptions[p] = d;
   main.insertAdjacentHTML("beforeend", `<section class="page" id="p-${p}"><div class="lv-grid" id="lv-${p}"><div class="lv-card">Loading…</div></div></section>`);
 }
-shortTitles.desk = "Desk"; shortTitles.journal = "Journal"; shortTitles.lcompare = "Compare"; shortTitles.members = "Members"; shortTitles.account = "Security";
+shortTitles.risk = "Risk"; shortTitles.desk = "Desk"; shortTitles.journal = "Journal"; shortTitles.lcompare = "Compare"; shortTitles.members = "Members"; shortTitles.account = "Security";
+const sprite = document.querySelector("symbol#i-sun");                 /* a sliders icon for the Risk page */
+if(sprite) sprite.insertAdjacentHTML("afterend", `<symbol id="i-dial" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></symbol>`);
 const side = $("aside");
 const firstLabel = side.querySelector(".nav-label");
-firstLabel.insertAdjacentHTML("afterend", `<button class="nav" data-p="desk"><svg><use href="#i-target"/></svg>Live desk</button>`);
+firstLabel.insertAdjacentHTML("afterend", `<button class="nav" data-p="desk"><svg><use href="#i-target"/></svg>Live desk</button><button class="nav" data-p="risk"><svg><use href="#i-dial"/></svg>Risk</button>`);
 side.querySelector('[data-p="trades"]').insertAdjacentHTML("afterend", `<button class="nav" data-p="journal"><svg><use href="#i-list"/></svg>Journal &amp; review</button>`);
 $$('[data-p="compare"]').forEach(b => b.dataset.p = "lcompare");
 const mon = [...side.querySelectorAll(".nav-label")].pop();
 mon.insertAdjacentHTML("beforebegin", `<div class="nav-label">LIVE</div><button class="nav" data-p="members"><svg><use href="#i-bot"/></svg>Members</button><button class="nav" data-p="account"><svg><use href="#i-sun"/></svg>Account security</button>`);
 const sheet = $("#moreSheet");
-sheet.insertAdjacentHTML("afterbegin", `<button data-p="journal"><svg><use href="#i-list"/></svg>Journal &amp; review</button><button data-p="home"><svg><use href="#i-home"/></svg>Overview</button><button data-p="members"><svg><use href="#i-bot"/></svg>Members</button><button data-p="account"><svg><use href="#i-sun"/></svg>Account security</button>`);
-MORE.push("journal", "home", "members", "account");
+sheet.insertAdjacentHTML("afterbegin", `<button data-p="risk"><svg><use href="#i-dial"/></svg>Risk</button><button data-p="journal"><svg><use href="#i-list"/></svg>Journal &amp; review</button><button data-p="home"><svg><use href="#i-home"/></svg>Overview</button><button data-p="members"><svg><use href="#i-bot"/></svg>Members</button><button data-p="account"><svg><use href="#i-sun"/></svg>Account security</button>`);
+MORE.push("risk", "journal", "home", "members", "account");
 const homeTab = $('.tabbar [data-p="home"]');
 if(homeTab){ homeTab.dataset.p = "desk"; homeTab.lastChild.textContent = "Desk"; }
-$$('[data-p="desk"],[data-p="journal"],[data-p="members"],[data-p="account"],[data-p="lcompare"],#moreSheet [data-p="home"]').forEach(b => b.onclick = () => go(b.dataset.p));
+$$('[data-p="desk"],[data-p="risk"],[data-p="journal"],[data-p="members"],[data-p="account"],[data-p="lcompare"],#moreSheet [data-p="home"]').forEach(b => b.onclick = () => go(b.dataset.p));
 
 let timer = null;
 const _go = go;
@@ -69,7 +72,7 @@ go = function(p){
   _go(p);
   clearInterval(timer); timer = null;
   if(!PAGES[p]) return;
-  const load = {desk: loadDesk, journal: loadJournal, lcompare: loadCompare, members: loadMembers, account: loadAccount}[p];
+  const load = {desk: loadDesk, risk: loadRisk, journal: loadJournal, lcompare: loadCompare, members: loadMembers, account: loadAccount}[p];
   load();
   if(p === "desk") timer = setInterval(() => {
     const typing = document.activeElement && document.activeElement.closest && document.activeElement.closest("#lv-desk input");
@@ -77,88 +80,140 @@ go = function(p){
 };
 document.addEventListener("visibilitychange", () => { if(document.visibilityState === "visible" && page === "desk") loadDesk(); });
 
-/* ════════════════ DESK ════════════════ */
-let DESK = null, armed = {};
+/* ════════════════ DESK (Dec 14 2026: cockpit, price rails, books, risk, full charts) ════════════════ */
+let DESK = null, RISK = null, armed = {};
+const HIDE = new Set(L.hide || []);
+const BOOKS = [["gold_breakout", "Gold breakout", s => s.startsWith("gold_breakout")],
+               ["h1_trend", "Gold H1 trend", s => s.includes("h1_vol_trend")],
+               ["c10", "C10 afternoon", s => s.startsWith("c10_afternoon")],
+               ["playbook", "Playbook", s => s.includes("@pb-")]];
+const bookOf = s => (BOOKS.find(b => b[2](String(s || ""))) || [null, "Other"]);
+const stratLabel = s => { s = String(s || ""); const b = bookOf(s); if(b[0] && b[0] !== "playbook") return b[1];
+  const m = s.match(/^([a-z0-9_]+):(\d+[mhd])@/); return m ? `${m[1]} ${m[2]}` : s.split("@")[0]; };
+const symName = s => ({XAUUSD:"Gold", NDQ:"NDQ", US30:"US30", US2000:"US2000"})[s] || s;
 async function loadDesk(){
-  try{ DESK = await J("api/live/desk"); }catch(e){ $("#lv-desk").innerHTML = `<div class="lv-card">Couldn't load the desk (${E(e.message)}).</div>`; return; }
+  try{ [DESK, RISK] = await Promise.all([J("api/live/desk"), RISK && Date.now() - (RISK._t || 0) < 60000 ? RISK : J("api/live/risk").then(r => (r._t = Date.now(), r))]); }
+  catch(e){ $("#lv-desk").innerHTML = `<div class="lv-card">Couldn't load the desk (${E(e.message)}).</div>`; return; }
   renderDesk();
+}
+function gauge(d){
+  const a = d.account, cap = a.loss_cap || 0;
+  if(!cap) return "";
+  const open = d.positions.reduce((s, p) => s + (p.risk_usd || 0), 0);
+  const pnl = a.day_pnl || 0, span = cap * 2;                       // the track runs −limit … +limit
+  const x = v => Math.max(0, Math.min(100, 50 + 50 * v / cap));
+  const now = x(pnl), worst = x(pnl - open);
+  const over = pnl - open < -cap;
+  return `<div class="lv-gauge" role="img" aria-label="Today ${smoney(pnl, 0)}; if every open trade stopped out ${smoney(pnl - open, 0)}; the account halts at −${money(cap, 0)}">
+    <div class="trk"><span class="neg"></span><span class="pos"></span>
+      <span class="risk" style="left:${worst}%;width:${Math.max(0, now - worst)}%"></span>
+      <span class="zero"></span><span class="halt"></span><span class="me ${pnl >= 0 ? "u" : "d"}" style="left:${now}%"></span></div>
+    <div class="lbl"><span>Halt −${money(cap, 0)}</span><span>0</span><span>+${money(cap, 0)}</span></div>
+    <div class="cap ${over ? "hot" : ""}">${open ? `Open risk ${money(open, 0)}: if every stop is hit, today ends at <b class="${cls(pnl - open)}">${smoney(pnl - open, 0)}</b>${over ? " — past the daily halt" : ""}.` : `Nothing at risk right now.`}</div></div>`;
 }
 function renderDesk(){
   const d = DESK, a = d.account, el = $("#lv-desk");
   const keepInputs = {}; el.querySelectorAll("input[data-keep]").forEach(i => keepInputs[i.dataset.keep] = i.value);
-  const used = a.loss_cap ? Math.min(1, a.loss_used / a.loss_cap) : 0;
-  const tradable = d.markets.filter(m => m.trade).map(m => m.symbol);
-  const status = d.hold ? `<span class="lv-chip off">● ON HOLD — the live account opens no trades</span>`
-    : d.trading_enabled ? `<span class="lv-chip on">● Entries on</span>` : `<span class="lv-chip off">● Entries off — ${E(d.halt_reason || "paused")}</span>`;
-  const holdUi = d.hold ? `<div class="lv-switch" style="margin-top:12px"><div style="flex:1"><b>Live account on hold</b><small>Nothing new is opened until you release it. Paper books keep running.</small></div>
-      <input id="holdCode" data-keep="holdcode" inputmode="numeric" autocomplete="one-time-code" placeholder="Code" style="width:110px;padding:9px;border-radius:10px;border:1px solid var(--line-2);background:var(--card);color:var(--text);font-size:16px">
-      <button class="lv-btn pri" data-hold="off">Release — start trading</button></div>`
-    : `<div style="margin-top:10px"><button class="lv-btn" data-hold="on">Put the live account on hold</button></div>`;
-  const head = `<div class="lv-card"><h3>Account <span class="sp"></span><span class="mut num" style="font-weight:500;font-size:12px">${E(hm(d.now))} NY · flat at ${E(d.flatten_at)}</span></h3>
-    <div class="lv-kpis">
-      <div class="lv-kpi"><div class="l">Equity</div><div class="v num">${money(a.equity, 0)}</div><div class="s">risk ${(a.risk_pct*100).toFixed(2)}% / trade</div></div>
-      <div class="lv-kpi"><div class="l">Today</div><div class="v num ${cls(a.day_pnl)}">${smoney(a.day_pnl, 0)}</div><div class="s">${d.today.trades} trades · ${R(d.today.sum_r)}</div></div>
-      <div class="lv-kpi"><div class="l">Daily loss limit</div><div class="v num">${money(a.loss_used, 0)} <small class="mut">/ ${money(a.loss_cap, 0)}</small></div>
-        <div class="lv-bar ${used > .75 ? "hot" : ""}"><i style="width:${(used*100).toFixed(0)}%"></i></div></div>
-      <div class="lv-kpi"><div class="l">Open</div><div class="v num">${d.positions.length} <small class="mut">/ ${a.max_open}</small></div><div class="s">trading ${E(tradable.join(", ") || "—")}</div></div>
+  const openEls = [...el.querySelectorAll("details[data-id][open]")].map(x => x.dataset.id);
+  const pos = d.positions.filter(p => !HIDE.has(p.symbol));
+  const dayPct = a.day_start ? a.day_pnl / a.day_start : 0;
+  const state = d.hold ? ["hold", "On hold", "The live account opens no new trades until you release it."]
+    : !d.trading_enabled ? ["halt", "Entries off", d.halt_reason || "paused"]
+    : ["on", "Trading", `Up to ${a.max_open} trades · flat at ${d.flatten_at} NY`];
+  const ctrls = d.hold
+    ? `<div class="lv-inline" style="margin:0"><input id="holdCode" data-keep="holdcode" inputmode="numeric" autocomplete="one-time-code" placeholder="Authenticator code" aria-label="Authenticator code">
+       <button class="lv-btn pri" data-hold="off">Release</button></div>`
+    : `${d.trading_enabled ? `<button class="lv-btn" data-ctl="pause">Pause entries</button>` : `<button class="lv-btn pri" data-ctl="resume">Resume entries</button>`}
+       <button class="lv-btn" data-hold="on">Hold</button>
+       <button class="lv-btn danger ${armed.flatten ? "arm" : ""}" data-ctl="flatten">${armed.flatten ? "Tap again: close all" : "Flatten all"}</button>`;
+  const cockpit = `<div class="lv-card lv-cockpit st-${state[0]}">
+    <div class="ck-top"><span class="ck-state"><i></i>${state[1]}</span><span class="mut ck-sub">${E(state[2])}</span><span class="sp"></span><span class="mut num" style="font-size:12px">${E(hm(d.now))} NY</span></div>
+    <div class="ck-main">
+      <div class="ck-eq"><div class="mut l">Balance</div><div class="big num">${money(a.equity, 2)}</div>
+        <div class="num ck-day ${cls(a.day_pnl)}">${smoney(a.day_pnl, 2)} <span class="mut">today${a.day_start ? ` · ${dayPct >= 0 ? "+" : "−"}${Math.abs(dayPct * 100).toFixed(2)}%` : ""} · ${d.today.trades} closed · ${R(d.today.sum_r)}</span></div></div>
+      ${gauge(d)}
     </div>
-    <div class="lv-status">${status}<span class="sp" style="flex:1"></span>
-      ${d.trading_enabled ? `<button class="lv-btn" data-ctl="pause">Pause entries</button>` : `<button class="lv-btn pri" data-ctl="resume">Resume entries</button>`}
-      <button class="lv-btn danger ${armed.flatten ? "arm" : ""}" data-ctl="flatten">${armed.flatten ? "Tap again: close everything" : "Flatten all"}</button></div>
-    ${holdUi}<div class="lv-msg" id="ctlMsg"></div></div>`;
-  const pos = d.positions.length ? d.positions.map(posCard).join("") : `<div class="mut" style="font-size:13px">No open trades. The desk refreshes every 5 seconds.</div>`;
-  const posCardHtml = `<div class="lv-card s8"><h3>Open trades</h3>${pos}</div>`;
-  const check = `<div class="lv-card s4"><h3>Before the next trade</h3>${checklist(d)}</div>`;
-  const setups = `<div class="lv-card s6"><h3>Latest setups <span class="sp"></span><span class="mut" style="font-weight:500;font-size:12px">what the bot saw and did</span></h3><div class="lv-list">${
-    d.signals.slice(0, 10).map(s => `<div class="lv-row"><span class="num mut">${E(hm(s.ts))}</span><b>${E(s.symbol)}</b><span class="side ${String(s.side||"")[0]}">${E(s.side)}</span>
-      <span class="grow mut" title="${E(s.why || "")}">${E(s.action)}${s.why ? " · " + E(s.why) : ""}</span></div>`).join("") || `<div class="mut">No setups yet today.</div>`}</div></div>`;
-  const mk = `<div class="lv-card s6"><h3>Markets</h3><div class="lv-list">${d.markets.map(m => { const b = m.bias || {};
-      return `<div class="lv-row"><b style="min-width:62px">${E(m.symbol)}</b><span class="num">${m.price != null ? fmt(m.price, 2) : "—"}</span>
-      <span class="grow mut">${E(b.label || "bias —")}${b.score != null ? ` (${b.score > 0 ? "+" : ""}${Number(b.score).toFixed(2)})` : ""} · D${b.d ?? "·"} 4H${b.h4 ?? "·"} 1H${b.h1 ?? "·"}</span>
-      ${m.trade ? `<span class="lv-chip on" style="font-size:11px">trading</span>` : `<span class="lv-chip" style="font-size:11px">view only</span>`}</div>`; }).join("")}</div>
-    <div class="mut" style="font-size:12px;margin-top:8px">Members copying: ${d.members.copy_enabled ? `<b class="up">on</b> · ${d.members.linked} account(s) connected` : `<b>off</b>`}</div></div>`;
-  el.innerHTML = head + posCardHtml + check + setups + mk;
+    <div class="ck-ctl">${ctrls}</div><div class="lv-msg" id="ctlMsg"></div></div>`;
+  const posHtml = pos.length ? pos.map(posCard).join("")
+    : `<div class="lv-empty">${d.hold ? "Nothing open. Release the hold above when you're ready to trade." : "Nothing open. New trades appear here the moment they fill."}</div>`;
+  const books = (RISK ? RISK.items.filter(i => i.book) : []).map(i => {
+    const b = BOOKS.find(x => x[0] === i.key); const mine = b ? pos.filter(p => b[2](p.strategy)) : [];
+    return `<div class="lv-row"><span class="grow"><b>${E(b ? b[1] : i.label)}</b><span class="mut" style="font-size:12px"> · ${(i.value * 100).toFixed(2)}%${i.capital_frac < 1 ? ` of ${Math.round(i.capital_frac * 100)}%` : ""}</span></span>
+      <span class="mut num" style="font-size:12px">${i.risk_usd != null ? money(i.risk_usd, 0) + " / stop" : ""}</span>
+      ${mine.length ? `<span class="lv-chip on" style="font-size:11px">${mine.length} open</span>` : ""}</div>`; }).join("");
+  const side = `<div class="lv-card"><h3>Before the next trade</h3>${checklist(d)}</div>
+    <div class="lv-card"><h3>Books on this account <span class="sp"></span><button class="lv-link" data-go="risk">Risk</button></h3><div class="lv-list">${books || `<div class="mut">—</div>`}</div></div>`;
+  const setups = `<div class="lv-card s7"><h3>What the bot saw <span class="sp"></span><span class="mut" style="font-weight:500;font-size:12px">latest first</span></h3><div class="lv-list">${
+    d.signals.filter(s => !HIDE.has(s.symbol)).sort((x, y) => String(y.ts).localeCompare(String(x.ts))).slice(0, 10).map(s => `<div class="lv-row">
+      <span class="lv-dot ${s.action === "taken" ? "u" : s.action === "rejected" ? "d" : ""}"></span><span class="num mut">${E(hm(s.ts))}</span><b>${E(symName(s.symbol))}</b>
+      <span class="grow"><span>${E(stratLabel(s.strategy))}</span> <span class="mut" title="${E(s.why || "")}">${s.action === "taken" ? "taken" : E(s.why || s.action)}</span></span></div>`).join("") || `<div class="mut">No setups yet today.</div>`}</div></div>`;
+  const mk = `<div class="lv-card s5"><h3>Markets</h3><div class="lv-mk">${d.markets.filter(m => !HIDE.has(m.symbol)).map(m => { const b = m.bias || {};
+      const sq = (k, v) => `<span class="tfq ${v > 0 ? "u" : v < 0 ? "d" : ""}" title="${k}: ${v > 0 ? "up" : v < 0 ? "down" : "mixed"}">${k}</span>`;
+      return `<div class="mk"><div><b>${E(symName(m.symbol))}</b><div class="num big">${m.price != null ? fmt(m.price, m.symbol === "XAUUSD" ? 2 : 1) : "—"}</div></div>
+        <div style="text-align:right"><div class="${cls(b.score)}" style="font-weight:600">${E(b.label || "—")}</div><div class="tfqs">${sq("D", b.d)}${sq("4H", b.h4)}${sq("1H", b.h1)}</div></div></div>`; }).join("")}</div>
+    <div class="mut" style="font-size:12px;margin-top:10px">Members copying: ${d.members.copy_enabled ? `<b class="up">on</b> · ${d.members.linked} connected` : `<b>off</b>`}</div></div>`;
+  el.innerHTML = cockpit + `<div class="lv-card s8"><h3>Open trades <span class="mut num" style="font-weight:500">${pos.length || ""}</span></h3>${posHtml}</div>`
+    + `<div class="s4 lv-stack">${side}</div>` + setups + mk;
   el.querySelectorAll("input[data-keep]").forEach(i => { if(keepInputs[i.dataset.keep] != null) i.value = keepInputs[i.dataset.keep]; });
+  openEls.forEach(id => { const x = el.querySelector(`details[data-id="${CSS.escape(id)}"]`); if(x) x.open = true; });
   wireDesk();
 }
+function rail(p){
+  const L1 = p.side === "LONG", sgn = L1 ? 1 : -1;
+  const tgtOk = p.target_1r != null && Math.abs(p.target_1r - p.entry) < 6 * Math.abs(p.entry - (p.initial_stop ?? p.stop));
+  const pts = [p.stop, p.entry, p.last ?? p.entry].concat(tgtOk ? [p.target_1r] : []).filter(v => v != null);
+  let lo = Math.min(...pts), hi = Math.max(...pts); const pad = (hi - lo) * .08 || 1; lo -= pad; hi += pad;
+  const x = v => ((v - lo) / (hi - lo)) * 100;
+  const xs = v => L1 ? x(v) : 100 - x(v);                              // profit is always to the right
+  const now = p.last ?? p.entry, a = xs(p.entry), b = xs(now);
+  const f = fmt2(p.symbol);
+  return `<div class="lv-rail" aria-hidden="true">
+    <span class="fill ${(now - p.entry) * sgn >= 0 ? "u" : "d"}" style="left:${Math.min(a, b)}%;width:${Math.abs(b - a)}%"></span>
+    <span class="tk stop" style="left:${xs(p.stop)}%"><em>Stop ${f(p.stop)}</em></span>
+    <span class="tk entry" style="left:${a}%"><em>Entry ${f(p.entry)}</em></span>
+    ${tgtOk ? `<span class="tk tgt" style="left:${xs(p.target_1r)}%"><em>Target ${f(p.target_1r)}</em></span>` : ""}
+    <span class="now" style="left:${b}%"></span></div>`;
+}
+const fmt2 = sym => v => fmt(v, sym === "XAUUSD" ? 2 : 1);
 function posCard(p){
   const k = id => armed[p.id + ":" + id];
   const beDone = (p.be - p.stop) * (p.side === "LONG" ? 1 : -1) <= 0;
   return `<div class="lv-pos" data-id="${E(p.id)}">
-    <div class="hd"><span class="side ${p.side[0]}">${p.side}</span><b>${E(p.symbol)}</b><span class="mut" style="font-size:12px">${E(String(p.strategy).split("@")[0])} · ${ago(p.opened)} ago</span>
-      <span class="rnow num ${cls(p.r_now)}">${p.r_now == null ? "—" : R(p.r_now)}</span></div>
-    <div class="meta num"><div><span>Size</span>${fmt(p.qty, p.qty < 10 ? 1 : 0)}</div><div><span>Entry</span>${fmt(p.entry, 2)}</div>
-      <div><span>Stop</span>${fmt(p.stop, 2)}</div><div><span>1R target</span>${fmt(p.target_1r, 2)}</div>
-      <div><span>Open P&amp;L</span><b class="${cls(p.unrealized)}">${smoney(p.unrealized, 0)}</b></div><div><span>At risk</span>${money(p.risk_usd, 0)}</div></div>
+    <div class="hd"><span class="side ${p.side[0]}">${p.side}</span><b>${E(symName(p.symbol))}</b>
+      <span class="rnow"><span class="num ${cls(p.unrealized)}">${smoney(p.unrealized, 2)}</span><small class="num ${cls(p.r_now)}">${p.r_now == null ? "—" : R(p.r_now)}</small></span>
+      <span class="mut sub">${E(stratLabel(p.strategy))} · ${ago(p.opened)} ago · at risk ${money(p.risk_usd, 0)}</span></div>
+    ${rail(p)}
     ${p.pending_close ? `<div class="lv-msg down">Close pending at OANDA (${E(p.pending_close)}) — retrying every bar</div>` : ""}
     <div class="lv-acts">
-      <button class="lv-btn ${k("close") ? "arm" : "danger"}" data-act="close">${k("close") ? "Tap again to close" : "Close"}</button>
+      <button class="lv-btn" data-act="chart">Chart</button>
       <button class="lv-btn" data-act="breakeven" ${beDone ? "disabled" : ""}>Stop → break-even</button>
-      <button class="lv-btn" data-act="partial" data-frac="0.5">Bank 50%</button>
-      <button class="lv-btn" data-act="partial" data-frac="0.25">Bank 25%</button></div>
-    <div class="lv-inline"><input data-keep="stop:${E(p.id)}" inputmode="decimal" placeholder="New stop (only toward profit)" aria-label="New stop price">
-      <button class="lv-btn" data-act="stop">Move stop</button></div>
-    <div class="lv-inline"><input data-keep="note:${E(p.id)}" placeholder="Note for the journal" aria-label="Trade note" value="${E(p.note || "")}">
-      <button class="lv-btn" data-act="note">Save note</button></div>
+      <button class="lv-btn ${k("close") ? "arm" : "danger"}" data-act="close">${k("close") ? "Tap again to close" : "Close"}</button></div>
+    <details data-id="${E(p.id)}"><summary>Bank part, move the stop, add a note</summary>
+      <div class="lv-acts" style="margin-top:8px"><button class="lv-btn" data-act="partial" data-frac="0.5">Bank 50%</button><button class="lv-btn" data-act="partial" data-frac="0.25">Bank 25%</button></div>
+      <div class="lv-inline"><input data-keep="stop:${E(p.id)}" inputmode="decimal" placeholder="New stop (only toward profit)" aria-label="New stop price"><button class="lv-btn" data-act="stop">Move stop</button></div>
+      <div class="lv-inline"><input data-keep="note:${E(p.id)}" placeholder="Note for the journal" aria-label="Trade note" value="${E(p.note || "")}"><button class="lv-btn" data-act="note">Save note</button></div></details>
     <div class="lv-msg" data-msg></div></div>`;
 }
 function checklist(d){
-  const out = [], sym = (d.markets.find(m => m.trade) || {}).symbol;
-  const b = ((d.markets.find(m => m.symbol === sym) || {}).bias) || {};
+  const out = [];
   const row = (st, txt) => out.push(`<div class="${st}"><i>${st === "y" ? "✓" : st === "n" ? "✕" : "!"}</i><span>${txt}</span></div>`);
   if(d.hold) row("n", "Live account is on hold");
   row(d.trading_enabled ? "y" : "n", d.trading_enabled ? "Entries are on" : "Entries are off");
   const used = d.account.loss_cap ? d.account.loss_used / d.account.loss_cap : 0;
-  row(used < .5 ? "y" : used < 1 ? "w" : "n", `Daily loss used ${(used*100).toFixed(0)}% of the limit`);
+  row(used < .5 ? "y" : used < 1 ? "w" : "n", `Daily loss used ${(used * 100).toFixed(0)}% of the limit`);
   row(d.positions.length < d.account.max_open ? "y" : "n", `${d.positions.length} of ${d.account.max_open} positions open`);
   if(d.news_block) row("n", `News blackout: ${E(d.news_block.title)} (${E(d.news_block.phase)})`);
-  else { const n = (d.news || [])[0]; row(n && n.minutes_to != null && n.minutes_to < 60 ? "w" : "y", n ? `Next: ${E(n.title)} in ${Math.round(n.minutes_to)} min (${E(n.tier)})` : "No US news in the next 8 hours"); }
-  row(b.label && b.label !== "NEUTRAL" ? "y" : "w", sym ? `${E(sym)} bias ${E(b.label || "—")} — D${b.d ?? "·"} 4H${b.h4 ?? "·"} 1H${b.h1 ?? "·"}` : "No tradable symbol");
-  if(b.pdh != null) row("y", `${E(sym)} prior day high ${fmt(b.pdh, 2)} · low ${fmt(b.pdl, 2)}`);
+  else { const n = (d.news || [])[0];
+    row(n && n.in_minutes < 60 ? "w" : "y", n ? `Next news: ${E(n.event)} in ${n.in_minutes >= 60 ? Math.floor(n.in_minutes / 60) + " h " : ""}${n.in_minutes % 60} min (${E(n.tier)})` : "No US news in the next 8 hours"); }
+  for(const m of d.markets.filter(m => m.trade && !HIDE.has(m.symbol))){
+    const b = m.bias || {};
+    row(b.label && b.label !== "NEUTRAL" ? "y" : "w", `${E(symName(m.symbol))} bias ${E(b.label || "—")}`);
+  }
   return `<div class="lv-check">${out.join("")}</div>`;
 }
 function wireDesk(){
   const el = $("#lv-desk"), msg = (t, ok) => { const m = $("#ctlMsg"); if(m){ m.textContent = t; m.className = "lv-msg " + (ok ? "up" : "down"); } };
+  el.querySelectorAll("[data-go]").forEach(b => b.onclick = () => go(b.dataset.go));
   el.querySelectorAll("[data-ctl]").forEach(b => b.onclick = async () => {
     const a = b.dataset.ctl;
     if(a === "flatten" && !armed.flatten){ armed.flatten = true; renderDesk(); setTimeout(() => { armed.flatten = false; if(page === "desk") renderDesk(); }, 4000); return; }
@@ -178,6 +233,7 @@ function wireDesk(){
     const say = (t, ok) => { m.textContent = t; m.className = "lv-msg " + (ok ? "up" : "down"); };
     card.querySelectorAll("[data-act]").forEach(b => b.onclick = async () => {
       const act = b.dataset.act, key = id + ":" + act;
+      if(act === "chart") return openLiveChart(id);
       if(act === "close" && !armed[key]){ armed[key] = true; renderDesk(); setTimeout(() => { delete armed[key]; if(page === "desk") renderDesk(); }, 4000); return; }
       delete armed[key];
       b.disabled = true;
@@ -196,6 +252,109 @@ function wireDesk(){
       b.disabled = false;
       setTimeout(loadDesk, 600);
     });
+  });
+}
+
+/* ── full candle chart for any trade (open or closed): entry, the stop as it moved, target, range, exit ── */
+let lvChart = null;
+async function drawLiveChart(box, id, tf){
+  box.innerHTML = `<div class="lv-chartbar"><div class="lv-seg" data-tfs></div><span class="mut" data-src style="font-size:12px"></span></div><div class="lv-tchart"><div class="mut" style="padding:18px">Loading candles…</div></div>
+    <div class="lv-legend"><span><i style="background:var(--accent)"></i>Entry</span><span><i style="background:var(--down)"></i>Stop, as it moved</span><span><i style="background:var(--up)"></i>Target</span><span><i style="background:var(--warn)"></i>Range</span></div>`;
+  let c; try{ c = await J(`api/live/chart/${encodeURIComponent(id)}${tf ? "?tf=" + tf : ""}`); }
+  catch(e){ box.querySelector(".lv-tchart").innerHTML = `<div class="mut" style="padding:18px">Chart unavailable: ${E(e.message)}</div>`; return; }
+  box.querySelector("[data-tfs]").innerHTML = c.tfs.map(m => `<button class="${m === c.tf ? "on" : ""}" data-tf="${m}">${m === 60 ? "1h" : m + "m"}</button>`).join("");
+  box.querySelector("[data-src]").textContent = `Candles: ${c.source} · NY time`;
+  box.querySelectorAll("[data-tf]").forEach(b => b.onclick = () => drawLiveChart(box, id, +b.dataset.tf));
+  const el = box.querySelector(".lv-tchart");
+  if(!c.bars.length){ el.innerHTML = `<div class="mut" style="padding:18px">No candles for this period (${E(c.source)}).</div>`; return; }
+  const LW = await ensureLW(); el.innerHTML = "";
+  if(lvChart){ try{ lvChart.remove(); }catch(e){} }
+  const ch = lvChart = LW.createChart(el, {autoSize:true,
+    layout:{background:{type:"solid", color:cssv("--card")}, textColor:cssv("--text-2"), fontFamily:getComputedStyle(document.body).fontFamily, attributionLogo:false},
+    grid:{vertLines:{color:cssv("--line")}, horzLines:{color:cssv("--line")}}, rightPriceScale:{borderColor:cssv("--line")},
+    timeScale:{borderColor:cssv("--line"), timeVisible:true, secondsVisible:false, tickMarkFormatter:t => nyHM(t * 1000)},
+    localization:{timeFormatter:nyFull}, crosshair:{mode:0}});
+  const t = c.trade, up = cssv("--up"), dn = cssv("--down"), Lg = String(t.side).toUpperCase().startsWith("L");
+  const levels = [t.entry, c.target, ...(c.zone ? [c.zone.high, c.zone.low] : []), ...c.stops.map(s => s[1])].filter(v => v != null && isFinite(v));
+  const k = ch.addSeries(LW.CandlestickSeries, {upColor:up, downColor:dn, borderVisible:false, wickUpColor:up, wickDownColor:dn, priceLineVisible:false,
+    autoscaleInfoProvider:orig => { const r = orig(); if(!r || !levels.length) return r;
+      r.priceRange.minValue = Math.min(r.priceRange.minValue, ...levels); r.priceRange.maxValue = Math.max(r.priceRange.maxValue, ...levels); return r; }});
+  k.setData(c.bars.map(b => ({time:b[0], open:b[1], high:b[2], low:b[3], close:b[4]})));
+  if(t.entry != null) k.createPriceLine({price:t.entry, color:cssv("--accent"), lineWidth:1, lineStyle:0, axisLabelVisible:true, title:"entry"});
+  if(c.target != null) k.createPriceLine({price:c.target, color:up, lineWidth:1, lineStyle:2, axisLabelVisible:true, title:"target"});
+  if(c.zone) for(const v of [c.zone.high, c.zone.low]) k.createPriceLine({price:v, color:cssv("--warn"), lineWidth:1, lineStyle:1, axisLabelVisible:false, title:""});
+  if(c.stops.length){
+    const first = c.bars[0][0], last = c.bars[c.bars.length - 1][0], pts = []; let prev = null;
+    for(const [ts, v] of c.stops){ const tt = Math.max(first, Math.min(last, ts)); if(prev && tt <= prev.time) continue; pts.push(prev = {time:tt, value:v}); }
+    ch.addSeries(LW.LineSeries, {color:dn, lineWidth:2, lineType:1, priceLineVisible:false, lastValueVisible:true, crosshairMarkerVisible:false, title:"stop"}).setData(pts);
+  }
+  const snap = ts => c.bars.reduce((a, b) => b[0] <= ts ? b[0] : a, c.bars[0][0]);
+  LW.createSeriesMarkers(k, c.marks.filter(m => m.t >= c.bars[0][0]).map(m =>
+    m.kind === "entry" ? {time:snap(m.t), position:Lg ? "belowBar" : "aboveBar", color:cssv("--accent"), shape:Lg ? "arrowUp" : "arrowDown", text:"In"}
+    : m.kind === "exit" ? {time:snap(m.t), position:Lg ? "aboveBar" : "belowBar", color:(m.r ?? 0) >= 0 ? up : dn, shape:"circle", text:"Out " + (m.r != null ? R(m.r) : "")}
+    : {time:snap(m.t), position:"aboveBar", color:cssv("--warn"), shape:"square", text:"Part"}).sort((a, b) => a.time - b.time));
+  ch.timeScale().fitContent();
+}
+function openLiveChart(id){
+  const p = (DESK && DESK.positions || []).find(x => x.id === id) || {};
+  $("#drawer").innerHTML = `<div class="dh"><button class="btn" id="dclose" aria-label="Back">‹ Back</button>${p.side ? `<span class="side ${p.side[0]}">${p.side}</span>` : ""}<h2 style="margin:0">${E(symName(p.symbol || ""))}</h2>
+    <span class="mut" style="font-size:13px">${E(stratLabel(p.strategy))}</span><span class="sp" style="flex:1"></span><b class="num ${cls(p.unrealized)}">${smoney(p.unrealized, 2)}</b></div><div id="lvChartBox"></div>`;
+  const d = $("#drawer"); d.scrollTop = 0;
+  if(!d.classList.contains("on")){ d.classList.add("on"); $("#scrim").classList.add("on"); document.body.classList.add("noscroll"); try{ history.pushState({drawer:1}, ""); }catch(e){} }
+  $("#dclose").onclick = closeDrawer;
+  drawLiveChart($("#lvChartBox"), id);
+}
+/* every trade opened anywhere in the dashboard gets the full chart under its header */
+const _openTrade = openTrade;
+openTrade = function(t){
+  _openTrade(t);
+  const hero = $("#drawer .hero");
+  if(hero && t && t.id){ hero.insertAdjacentHTML("beforebegin", `<div id="lvChartBox" style="margin-bottom:14px"></div>`); drawLiveChart($("#lvChartBox"), t.id); }
+};
+
+/* ════════════════ RISK ════════════════ */
+async function loadRisk(){
+  try{ RISK = await J("api/live/risk"); RISK._t = Date.now(); }catch(e){ $("#lv-risk").innerHTML = `<div class="lv-card">${E(e.message)}</div>`; return; }
+  const r = RISK, books = r.items.filter(i => i.book), lim = r.items.filter(i => !i.book);
+  const card = i => {
+    const step = i.ceiling <= 0.05 ? 0.0025 : 0.005, usd = i.book ? i.risk_usd : i.usd;
+    const sub = i.book ? `A full stop-out costs <b>${money(usd, 2)}</b> now${i.capital_frac < 1 ? `, sized on ${Math.round(i.capital_frac * 100)}% of the account` : ""}` : usd != null ? `${money(usd, 2)} at today's balance` : "";
+    const fill = Math.min(100, 100 * i.value / i.ceiling);
+    return `<div class="lv-rk" data-key="${E(i.key)}"><div class="rk-top"><div><b>${E(i.label)}</b><div class="mut" style="font-size:12.5px">${sub}</div></div>
+      <div class="rk-v num" data-show>${(i.value * 100).toFixed(2)}%</div></div>
+      <input type="range" min="${step}" max="${i.ceiling}" step="${step}" value="${Math.min(i.value, i.ceiling)}" aria-label="${E(i.label)}" style="--f:${fill}%">
+      <div class="rk-ft"><span class="mut">Ceiling ${(i.ceiling * 100).toFixed(0)}%, set on the server</span>
+        <span class="lv-inline" style="margin:0"><input class="num" data-pct inputmode="decimal" value="${(i.value * 100).toFixed(2)}" aria-label="${E(i.label)} in percent" style="width:90px;text-align:right"><button class="lv-btn pri" data-save>Save</button></span></div>
+      <div class="lv-inline" data-coderow hidden><input data-code inputmode="numeric" autocomplete="one-time-code" placeholder="Authenticator code to raise"><button class="lv-btn pri" data-confirm>Confirm</button></div>
+      <div class="lv-msg" data-m></div></div>`;
+  };
+  const chips = (r.strategies || []).map(s => `<span class="lv-chip ${s.cells.length ? "on" : "off"}" title="${E(s.cells.join(", ") || "no cell in the live playbook: it won't trade")}">${E(symName(s.symbol))} ${E(s.setup)}${s.tf !== "any" ? " " + E(s.tf.replace("min", "m")) : ""}${s.cells.length ? "" : " · not trading"}</span>`).join("");
+  $("#lv-risk").innerHTML = `<div class="lv-card s7"><h3>Risk per trade <span class="sp"></span><span class="mut num" style="font-weight:500;font-size:12px">balance ${money(r.equity, 2)}</span></h3>
+      <p class="mut" style="font-size:12.5px;margin:-4px 0 4px">Applies to the next trade. Raising needs your authenticator code; lowering doesn't.</p>${books.map(card).join("")}</div>
+    <div class="s5 lv-stack"><div class="lv-card"><h3>Account limits</h3>${lim.map(card).join("")}</div>
+      <div class="lv-card"><h3>Playbook strategies on this account</h3><div class="lv-tags">${chips || `<span class="mut">No list: every playbook cell trades.</span>`}</div>
+        <div class="mut" style="font-size:12px;margin-top:10px">Rule books: ${(r.rules || []).map(b => `${E(b.label)} <b class="${b.on ? "up" : "down"}">${b.on ? "on" : "off"}</b>`).join(" · ")}</div></div>
+      <div class="lv-card"><h3>Recent changes</h3><div class="lv-list">${(r.history || []).slice().reverse().slice(0, 10).map(h => `<div class="lv-row"><span class="num mut">${new Date(h.ts * 1000).toLocaleDateString([], {month:"short", day:"numeric"})}</span>
+        <span class="grow">${E((r.items.find(i => i.key === h.key) || {}).label || h.key)}: ${(h.old * 100).toFixed(2)}% → <b>${(h.new * 100).toFixed(2)}%</b></span><span class="mut">${E(h.by)}</span></div>`).join("") || `<div class="mut">No changes yet.</div>`}</div></div></div>`;
+  $("#lv-risk").querySelectorAll(".lv-rk").forEach(el => {
+    const rg = el.querySelector("input[type=range]"), box = el.querySelector("[data-pct]"), show = el.querySelector("[data-show]"), m = el.querySelector("[data-m]");
+    const cur = r.items.find(i => i.key === el.dataset.key);
+    const sync = v => { show.textContent = (v * 100).toFixed(2) + "%"; rg.style.setProperty("--f", Math.min(100, 100 * v / cur.ceiling) + "%"); };
+    rg.oninput = () => { box.value = (rg.value * 100).toFixed(2); sync(+rg.value); };
+    box.oninput = () => { const v = parseFloat(box.value) / 100; if(isFinite(v)){ rg.value = v; sync(v); } };
+    const send = async code => {
+      const v = parseFloat(box.value) / 100;
+      try{ await J("api/live/risk", {key: cur.key, value: v, code}); m.textContent = `Saved: ${(v * 100).toFixed(2)}%. Applies to the next trade.`; m.className = "lv-msg up"; setTimeout(loadRisk, 900); }
+      catch(e){ m.textContent = e.message; m.className = "lv-msg down"; }
+    };
+    el.querySelector("[data-save]").onclick = () => {
+      const v = parseFloat(box.value) / 100;
+      if(!isFinite(v) || v <= 0){ m.textContent = "Enter a percentage above 0."; m.className = "lv-msg down"; return; }
+      if(v > cur.ceiling + 1e-9){ m.textContent = `The ceiling is ${(cur.ceiling * 100).toFixed(0)}%.`; m.className = "lv-msg down"; return; }
+      if(v > cur.value + 1e-12){ el.querySelector("[data-coderow]").hidden = false; el.querySelector("[data-code]").focus(); return; }
+      send("");
+    };
+    el.querySelector("[data-confirm]").onclick = () => send(el.querySelector("[data-code]").value);
   });
 }
 

@@ -19,13 +19,20 @@ folder and address. The practice bot and its dashboard stay exactly as they are.
 
 ## The owner page (Dec 14 2026)
 
-Signing in as the owner opens the live desk: **Today** (balance, today's money against the daily limit, open trades
-with Close / Stop to break-even / Chart, today's closed trades, what the bot saw, news), **Trades** (filters, tap a
-trade for its full candle chart with entry, the stop as it moved, target and exit), **Analysis** (net, running total,
-by strategy / hour / weekday / exit / bias, give-backs, refusals), **Markets** (NDQ and gold, bias and 12-hour
-candles) and **Risk** (risk per book and the account limits; raising needs an authenticator code; the ceilings in
-`config.live.yaml` can only be changed on the server). The older full dashboard, with members and the audit log, is at
-`/classic`.
+The owner sees the full dashboard, the same one as practice, with the live pages added:
+- **Live desk:**
+  - The cockpit: balance, today's money, and the day gauge. The gauge shows today's P&L, the open risk if every stop
+    is hit, and the halt line.
+  - Pause / Hold / Flatten.
+  - Open trades with a price rail (stop, entry, now, target), Chart, Stop to break-even and Close. Partial closes,
+    stop moves and notes fold away under each trade.
+  - The pre-trade checklist, the books trading the account, what the bot saw, and markets.
+- **Risk:** risk per trade for each book and the account limits. Raising needs an authenticator code. The ceilings in
+  `config.live.yaml` can only be changed on the server. The page also shows which listed playbook strategies have a
+  cell (strategies in `playbook.pinned` always do).
+
+Every trade opened anywhere in the dashboard gets a full candle chart: entry, the stop as it moved, target, range and
+exit. Candles older than the bot's memory come from OANDA's history.
 
 ## Hold (the live account starts on hold)
 

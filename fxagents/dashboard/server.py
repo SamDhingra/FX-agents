@@ -249,12 +249,6 @@ def build_app(ctx) -> FastAPI:
                         max_age=60 * 60 * 24 * 365, path="/")
         return resp
 
-    if LIVE:
-        @app.get("/classic", response_class=HTMLResponse)
-        async def classic(request: Request):
-            """The full older dashboard (members, audit, everything) — still there behind the new owner page."""
-            return gate.index(request, (STATIC / "index.html").read_text(), classic=True)
-
     @app.get("/", response_class=HTMLResponse)
     async def index(request: Request):
         if LIVE:
@@ -347,7 +341,27 @@ def build_app(ctx) -> FastAPI:
         need(request)
         if symbol not in ctx.cfg["instruments"]:
             raise HTTPException(400, "unknown symbol")
-        return JSONResponse(insights.bars(ctx, symbol, start, end))
+        out = insights.bars(ctx, symbol, start, end)
+        # Dec 14 2026: older than the bot's memory (or only partly in it) → OANDA's candle history, so every trade
+        # gets a full chart. Same shape as insights.bars: 1-minute candles, 5-minute past 720 of them.
+        try:
+            a, b = pd.Timestamp(start), pd.Timestamp(end)
+            m1 = ctx.store.m1(symbol) if getattr(ctx, "store", None) is not None else None
+            covered = m1 is not None and len(m1) and m1.index[0] <= a
+        except Exception:  # noqa: BLE001
+            covered = True
+        if not covered and getattr(ctx, "feed", None) is not None:
+            from ..live.chart import _bars
+            tf = 1 if (b - a) <= pd.Timedelta(minutes=720) else 5
+            try:
+                rows, _src = await _bars(ctx, symbol, tf, a, b)
+            except Exception:  # noqa: BLE001 — keep what memory had
+                rows = []
+            if rows:
+                tz = ctx.cfg.get("timezone", "America/New_York")
+                out = {"bars": [[pd.Timestamp(r[0], unit="s", tz="UTC").tz_convert(tz).isoformat(), *[round(x, 5) for x in r[1:]]]
+                                for r in rows], "source": "OANDA history"}
+        return JSONResponse(out)
 
     asker = Asker(ctx)
 
