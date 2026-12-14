@@ -76,3 +76,24 @@ The author designed this on 2012–2020; the contest's unseen years were 2021 on
 
 Code: `fxagents/fx_clock_test.py`. Run with `./fx.sh fxclock [seen|vault]`, which writes
 `data/year_test/fx_clock_<stage>/report.md`.
+
+## Outcome (Dec 14, 2026): `yen_short` passes on 2021–2026; `yen_buy` and `euro_short` fail and are closed
+
+| trade | trades | avg R (95% range) | 2× costs | halves | vs control (95% range) | bps: raw / at OANDA's spread |
+|---|---|---|---|---|---|---|
+| `yen_buy` | 405 | −0.023 (−0.041 to −0.005) | −0.047 | −0.020 / −0.025 | −0.022 | +0.08 / −1.17 |
+| `yen_short` | 405 | +0.026 (+0.003 to +0.049) | +0.001 | +0.030 / +0.022 | +0.040 (+0.017 to +0.065) | +2.55 / +1.31 |
+| `euro_short` | 1,490 | +0.005 (−0.005 to +0.014) | −0.009 | +0.015 / −0.005 | +0.018 | +1.86 / +0.51 |
+
+**`yen_short` passes every gate, but narrowly:**
+- the 95% range starts at only +0.003;
+- at 2× costs it is +0.001;
+- it was one of three trades tested at once, so a lucky pass is more likely than for a single candidate.
+
+OANDA's median spread at 9:55 Tokyo is 1.26 bps, about half the raw edge of 2.55 bps.
+
+**The two halves of the gotobi story disagree.** The rise before the 9:55 fix is gone in 2021–2026 (raw +0.08 bps);
+the fall after it remains.
+
+As registered, `yen_short` goes to a paper book in the demo app, and its forward record is the second hurdle. The
+2016–2020 run is information only (the author's training years).
