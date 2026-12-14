@@ -40,6 +40,12 @@ async def build(cfg, args):
     if real:   # no entries until the broker has been reconciled with the saved runtime state (end of build)
         state.trading_enabled, state.halt_reason = False, STARTUP_HALT
     bus = Bus()
+    if real:   # the owner's saved risk settings (dashboard risk controls), each clamped to its config ceiling
+        from fxagents import risk_controls
+        applied = risk_controls.load(cfg)
+        if applied:
+            log.info("risk controls applied from %s: %s", risk_controls.file(cfg),
+                     ", ".join(f"{k} {v:.2%}" for k, v in applied.items()))
     journal = Journal(cfg["storage"]["db_path"])
     store = BarStore(cfg["timezone"], max_days=cfg["timeframes"]["history_days"] + 3)
     jev = JevScorer(cfg, state, bus)

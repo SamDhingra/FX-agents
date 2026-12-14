@@ -49,12 +49,17 @@ class BreakoutTrader(Agent):
             self.name = "gold_breakout_trader"            # the account already has a "trader"
             self.log = __import__("logging").getLogger(self.name)
 
+    @property
+    def risk_pct(self) -> float:
+        """Read at every trade, so a change from the owner's risk controls applies without a restart."""
+        return float((getattr(self, "_risk_src", None) or {}).get("risk_pct", 0.001))
+
     def start(self):
         super().start()
         c = (self.cfg.get("shadow") or {}).get("gold_breakout") or {}      # the frozen rule's parameters
         a = (self.cfg.get("gold_breakout_account") or {}) if self.on_account else c
         self.symbols = [s for s in (a.get("symbols") or ["XAUUSD"]) if s in self.cfg["instruments"]]
-        self.risk_pct = float(a.get("risk_pct", 0.001))
+        self._risk_src = a                   # the live config dict (risk changes apply at once)
         self.sl_pct = float(c.get("sl_pct", 1.0))
         self.range_end = int(c.get("range_end_hour", 7)) * 60
         self.close_min = int(c.get("close_hour", 20)) * 60

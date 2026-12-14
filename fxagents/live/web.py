@@ -355,6 +355,32 @@ def install(app, ctx) -> Gate:
         auth.log(u["id"], "settings", json.dumps({k: b[k] for k in ("copy_enabled", "max_member_risk_pct") if k in b}))
         return {k: members.setting(k) for k in ("copy_enabled", "max_member_risk_pct", "copy_symbols")}
 
+    @app.get("/api/live/risk")
+    async def risk_get(request: Request):
+        gate.require(request, "owner")
+        return risk_data(ctx)
+
+    @app.post("/api/live/risk")
+    async def risk_set(request: Request):
+        """Change one book's risk per trade or one account limit. Raising needs a fresh authenticator code; nothing can
+        go above the ceiling in the config file. Every change is in the audit log and the change history."""
+        from .. import risk_controls as RC
+        u = gate.require(request, "owner")
+        b = await request.json()
+        key, value = str(b.get("key", "")), b.get("value")
+        try:
+            RC.check(ctx.cfg, key, value)
+        except ValueError as e:
+            raise HTTPException(400, str(e)) from None
+        if RC.is_increase(ctx.cfg, key, value) and not auth.check_code(u["id"], str(b.get("code", ""))):
+            raise HTTPException(403, "authenticator code needed to raise risk")
+        try:
+            ch = RC.set_value(ctx.cfg, key, value, u["name"])
+        except ValueError as e:
+            raise HTTPException(400, str(e)) from None
+        auth.log(u["id"], "risk", f"{key} {ch['old']:.4%} → {ch['new']:.4%}")
+        return risk_data(ctx)
+
     @app.get("/api/live/audit")
     async def audit(request: Request, limit: int = 200):
         gate.require(request, "owner")
@@ -514,6 +540,36 @@ def desk_data(ctx) -> dict:
             "flatten_at": cfg["sessions"]["flatten_at"],
             "members": {"copy_enabled": bool(mem.setting("copy_enabled")) if mem else False,
                         "linked": len(copier.members) if copier else 0}}
+
+
+def risk_data(ctx) -> dict:
+    """Risk controls + which allowed playbook strategies have a cell in the current playbook (a listed strategy with
+    no cell never trades, so the page says so)."""
+    from .. import risk_controls as RC
+    from ..agents.playbook_trader import cell_allowed
+    cfg = ctx.cfg
+    out = RC.view(cfg, ctx.state.equity)
+    allow = (cfg.get("playbook") or {}).get("account_allow") or {}
+    cells = []
+    hold = getattr(ctx, "playbook", None)
+    if hold is not None:
+        cells = (hold.data or {}).get("cells", [])
+    strategies = []
+    for sym, items in allow.items():
+        for item in items or []:
+            name, _, tf = str(item).partition(":")
+            hit = [c["id"] for c in cells if c.get("sym") == sym and c.get("setup") == name
+                   and cell_allowed({"playbook": {"account_allow": {sym: [item]}}}, name, sym, c.get("tf", ""))]
+            strategies.append({"symbol": sym, "setup": name, "tf": tf or "any", "cells": hit})
+    rules = []
+    for key, label in (("gold_breakout_account", "Gold overnight breakout"), ("h1_trend_account", "Gold H1 trend"),
+                       ("c10_account", "C10 afternoon (NDQ)")):
+        c = cfg.get(key) or {}
+        rules.append({"key": key, "label": label, "on": bool(c.get("enabled")) and (cfg["mode"] != "live" or bool(c.get("allow_live"))),
+                      "symbols": c.get("symbols") or []})
+    out.update(strategies=strategies, rules=rules, equity=round(ctx.state.equity or 0, 2),
+               playbook_source=getattr(hold, "source", None) if hold is not None else None)
+    return out
 
 
 def review_data(ctx, days: int = 30) -> dict:

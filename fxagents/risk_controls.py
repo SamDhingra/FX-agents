@@ -1,0 +1,139 @@
+"""Owner risk controls (Dec 14 2026): per-book risk per trade and the account limits, changed from the dashboard
+without a restart, inside ceilings that only the config file sets.
+
+- Values live in the running config dicts (the traders read them at every trade), and are saved to
+  <data dir>/risk_controls.json so a restart keeps them.
+- A ceiling comes from `live_app.ceilings` (config file on the server). The dashboard can never go above it.
+- Raising a value needs a fresh authenticator code on the live site (the web layer checks it); lowering does not.
+- The playbook book can be sized on a fraction of the account (`risk.main_capital_frac`, e.g. 0.5 = "half the money").
+"""
+from __future__ import annotations
+
+import json
+import time
+from pathlib import Path
+
+# key → (label, config section, field, ceiling group)
+ITEMS: dict[str, tuple[str, str, str, str]] = {
+    "gold_breakout": ("Gold overnight breakout", "gold_breakout_account", "risk_pct", "rules"),
+    "h1_trend": ("Gold H1 trend", "h1_trend_account", "risk_pct", "rules"),
+    "c10": ("C10 afternoon (NDQ)", "c10_account", "risk_pct", "rules"),
+    "playbook": ("Playbook strategies", "risk", "risk_per_trade_pct", "playbook"),
+    "daily_loss_limit_pct": ("Daily loss limit (halt for the day)", "risk", "daily_loss_limit_pct", "daily_loss_limit_pct"),
+    "max_drawdown_pct": ("Drawdown halt (from the peak)", "risk", "max_drawdown_pct", "max_drawdown_pct"),
+    "max_margin_pct_per_position": ("Margin per position", "risk", "max_margin_pct_per_position", "max_margin_pct_per_position"),
+    "max_margin_pct_total": ("Margin, all positions", "risk", "max_margin_pct_total", "max_margin_pct_total"),
+}
+BOOK_KEYS = ("gold_breakout", "h1_trend", "c10", "playbook")
+DEFAULT_CEILINGS = {"rules": 0.02, "playbook": 0.01, "daily_loss_limit_pct": 0.05, "max_drawdown_pct": 0.10,
+                    "max_margin_pct_per_position": 0.25, "max_margin_pct_total": 0.60}
+
+
+def file(cfg) -> Path:
+    return Path(cfg["storage"]["db_path"]).parent / "risk_controls.json"
+
+
+def ceilings(cfg) -> dict:
+    c = dict(DEFAULT_CEILINGS)
+    c.update({k: float(v) for k, v in ((cfg.get("live_app") or {}).get("ceilings") or {}).items()})
+    return c
+
+
+def ceiling(cfg, key: str) -> float:
+    return float(ceilings(cfg)[ITEMS[key][3]])
+
+
+def get(cfg, key: str) -> float:
+    _, sec, fld, _ = ITEMS[key]
+    return float((cfg.get(sec) or {}).get(fld, 0.0) or 0.0)
+
+
+def _put(cfg, key: str, value: float) -> None:
+    _, sec, fld, _ = ITEMS[key]
+    cfg.setdefault(sec, {})[fld] = float(value)
+
+
+def _read(cfg) -> dict:
+    p = file(cfg)
+    try:
+        return json.loads(p.read_text()) if p.exists() else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def load(cfg) -> dict:
+    """At start-up: put the saved values back into the config (each clamped to its ceiling). Returns what was applied."""
+    saved = (_read(cfg).get("values") or {})
+    applied = {}
+    for k, v in saved.items():
+        if k in ITEMS:
+            try:
+                v = float(v)
+            except (TypeError, ValueError):
+                continue
+            v = min(max(v, 0.0), ceiling(cfg, k))
+            _put(cfg, k, v)
+            applied[k] = v
+    return applied
+
+
+def capital_frac(cfg) -> float:
+    return float((cfg.get("risk") or {}).get("main_capital_frac", 1.0) or 1.0)
+
+
+def view(cfg, equity: float | None = None) -> dict:
+    """Everything the dashboard shows: value, ceiling, what one full stop-out costs now, the change history."""
+    eq = float(equity or 0)
+    rows = []
+    for k, (label, sec, fld, grp) in ITEMS.items():
+        v = get(cfg, k)
+        row = {"key": k, "label": label, "value": v, "ceiling": ceiling(cfg, k), "book": k in BOOK_KEYS}
+        if k in BOOK_KEYS:
+            frac = capital_frac(cfg) if k == "playbook" else 1.0
+            row["capital_frac"] = frac
+            row["enabled"] = bool((cfg.get(sec) or {}).get("enabled", True)) if sec != "risk" else True
+            row["risk_usd"] = round(eq * frac * v, 2) if eq else None
+        elif eq:
+            row["usd"] = round(eq * v, 2)
+        rows.append(row)
+    return {"items": rows, "history": (_read(cfg).get("history") or [])[-30:]}
+
+
+def check(cfg, key: str, value) -> float:
+    """The value as a number, or ValueError with a plain reason (checked before asking for a code)."""
+    if key not in ITEMS:
+        raise ValueError(f"unknown setting {key!r}")
+    try:
+        v = float(value)
+    except (TypeError, ValueError):
+        raise ValueError("not a number") from None
+    if not (v > 0):
+        raise ValueError("must be above 0")
+    top = ceiling(cfg, key)
+    if v > top + 1e-12:
+        raise ValueError(f"above the ceiling {top:.2%} (set in the config file on the server)")
+    return v
+
+
+def set_value(cfg, key: str, value, by: str) -> dict:
+    """Validate and apply one change. Raises ValueError with a plain reason."""
+    v = check(cfg, key, value)
+    old = get(cfg, key)
+    _put(cfg, key, v)
+    data = _read(cfg)
+    data.setdefault("values", {})[key] = v
+    data.setdefault("history", []).append({"ts": time.time(), "key": key, "old": old, "new": v, "by": by})
+    data["history"] = data["history"][-200:]
+    p = file(cfg)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    tmp = p.with_suffix(".tmp")
+    tmp.write_text(json.dumps(data, indent=1))
+    tmp.replace(p)
+    return {"key": key, "old": old, "new": v}
+
+
+def is_increase(cfg, key: str, value) -> bool:
+    try:
+        return float(value) > get(cfg, key) + 1e-12
+    except (TypeError, ValueError):
+        return False

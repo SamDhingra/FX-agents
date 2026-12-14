@@ -43,12 +43,17 @@ class H1VolTrendTrader(Agent):
             self.name = "h1_trend_trader"                 # the account already has a "trader"
             self.log = __import__("logging").getLogger(self.name)
 
+    @property
+    def risk_pct(self) -> float:
+        """Read at every trade, so a change from the owner's risk controls applies without a restart."""
+        return float((getattr(self, "_risk_src", None) or {}).get("risk_pct", 0.001))
+
     def start(self):
         super().start()
         c = ((self.cfg.get("h1_trend_account") or {}) if self.on_account
              else (self.cfg.get("shadow") or {}).get("h1_vol_trend")) or {}
         self.symbols = [s for s in (c.get("symbols") or ["XAUUSD"]) if s in self.cfg["instruments"]]
-        self.risk_pct = float(c.get("risk_pct", 0.001))
+        self._risk_src = c                   # the live config dict (risk changes apply at once)
         self.done_day: dict[str, str] = {}          # symbol → trading date whose opportunity is used up
         self.last_hour: dict[str, pd.Timestamp] = {}
         self.bus.subscribe("bar_1m", self.on_bar)

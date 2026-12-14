@@ -81,11 +81,16 @@ class C10Trader(Agent):
             self.name = "c10_trader"                  # the account already has a "trader"
             self.log = __import__("logging").getLogger(self.name)
 
+    @property
+    def risk_pct(self) -> float:
+        """Read at every trade, so a change from the owner's risk controls applies without a restart."""
+        return float((getattr(self, "_risk_src", None) or {}).get("risk_pct", 0.001))
+
     def start(self):
         super().start()
         c = (self.cfg.get("c10_account") if self.on_account else (self.cfg.get("shadow") or {}).get(STRATEGY)) or {}
         self.symbols = [s for s in (c.get("symbols") or ["NDQ"]) if s in self.cfg["instruments"]]
-        self.risk_pct = float(c.get("risk_pct", 0.001))
+        self._risk_src = c                   # the live config dict (risk changes apply at once)
         self.tz = self.cfg["timezone"]
         self.done: dict[str, object] = {}                 # NY date of the last 13:00 decision, per symbol
         self.bus.subscribe("bar_1m", self.on_bar)

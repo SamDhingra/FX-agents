@@ -504,7 +504,9 @@ class RiskAgent(Agent):
         equity = self.state.equity or await self.ctx.broker.equity()
         if not equity or equity <= 0:
             return self._reject(rec, "account equity unknown (broker or FX rate unavailable)")
-        risk_ccy = equity * r["risk_per_trade_pct"] * risk_mult
+        # risk.main_capital_frac (Dec 14 2026, live): this book is sized on that share of the account (e.g. 0.5);
+        # the margin room below still uses the whole account
+        risk_ccy = equity * float(r.get("main_capital_frac", 1.0) or 1.0) * r["risk_per_trade_pct"] * risk_mult
         step, min_u = qty_rules(ic)
         # brokers that take a price bound (OANDA priceBound): the fill can be up to `slip` worse than `price`,
         # so size for that worst case and send the bound with the order
