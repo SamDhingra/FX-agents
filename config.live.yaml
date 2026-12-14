@@ -2,6 +2,15 @@
 #  The LIVE (real-money) site — layered on top of config.yaml (+ config.local.yaml) by FX_CONFIG_OVERLAY.
 #  Runs as the `fxlive` container with its own data folder (data_live/), its own .env.live (live OANDA key,
 #  vault key) and its own address. See docs/live.md. Change this file only on the `live` branch.
+#
+#  Dec 14 2026 (Sam): the live account trades
+#    • three rule books on the whole account: gold overnight breakout, gold H1 trend, C10 (NDQ);
+#    • six playbook strategies, bias-aligned, all hours, sized on HALF the account (risk.main_capital_frac 0.5):
+#        NDQ    trend_breakout, smc_mss, zone_confluence (any timeframe in the playbook)
+#        gold   smc_mss 5m, smc_bos_retest 15m, dtfx_close_fib 3m
+#  US30 and US2000 are not traded and not shown. Risk per book is set on the dashboard (Risk), inside the ceilings
+#  below; the dashboard can never go above them. The account starts on HOLD (data_live/HOLD) until released with an
+#  authenticator code.
 # ───────────────────────────────────────────────────────────────────────────
 mode: live
 broker: oanda
@@ -10,37 +19,73 @@ oanda:
 
 live_app:
   enabled: true                 # user accounts + authenticator codes, members, copy engine, live dashboard
+  ceilings:                     # the most the dashboard may set (change here, on the server, then restart)
+    rules: 0.20                 # gold breakout, gold H1 trend, C10: risk per trade, share of the whole account
+    playbook: 0.05              # playbook strategies: risk per trade, share of their half of the account
+    daily_loss_limit_pct: 0.50
+    max_drawdown_pct: 0.70
+    max_margin_pct_per_position: 0.90
+    max_margin_pct_total: 0.95
+  hide: [US30, US2000]          # not shown on the live dashboard
 
 selector:
-  mode: hourly_pick             # same as the practice account: each hour's top strategy per symbol …
+  mode: playbook                # the account trades the playbook cells (filtered by playbook.account_allow)
 
-instruments:                    # … real orders on NDQ only; gold and US30 are watched (prices, bias, charts), never traded
-  XAUUSD: {trade: false}
-  US30: {trade: false}
-  US2000: {trade: false}        # added to practice Nov 9 2026; watched only here until it has a record
+sessions:
+  entry_windows:                # all hours, as the "playbook all hours" book: 20:00 → 15:50 NY, no session gaps
+    - ["20:00", "23:59"]
+    - ["00:00", "15:50"]
+
+instruments:
+  XAUUSD: {trade: true}
+  NDQ: {trade: true}
+  US30: {trade: false}          # watched only (other strategies read it as a peer); never traded on live
+  US2000: {trade: false}
 
 playbook:
-  frozen: true                  # the "Playbook + chop filter" paper book: cells change only when you promote a
-                                # playbook.json (./fx.sh live promote-playbook)
+  frozen: true                  # cells change only when you promote a playbook.json (./fx.sh live promote-playbook)
+  max_open: 5
+  index_group_max: 3
+  account_allow:                # the live account trades only these (paper books are not filtered)
+    NDQ: [trend_breakout, smc_mss, zone_confluence]
+    XAUUSD: ["smc_mss:5min", "smc_bos_retest:15min", "dtfx_close_fib:3min"]
+  instruments:
+    NDQ: {max_positions: 3}
+    XAUUSD: {max_positions: 3}
 
 risk:
-  risk_per_trade_pct: 0.0025    # 0.25% of equity at the stop for a first live week (practice uses 0.5%)
-  max_open_positions: 1
-  max_positions_per_symbol: 1
-  daily_loss_limit_pct: 0.01    # −1% day → flatten and halt until tomorrow
-  max_drawdown_pct: 0.05
+  risk_per_trade_pct: 0.01      # playbook strategies: 1% of their half of the account (starting value; Risk page)
+  main_capital_frac: 0.5        # the playbook is sized on 50% of the account
+  max_open_positions: 5
+  max_positions_per_symbol: 3
+  index_group_max: 3
+  daily_loss_limit_pct: 0.10    # −10% day → flatten and halt until tomorrow (Risk page)
+  max_drawdown_pct: 0.35        # −35% from the peak → halt (Risk page)
+  max_margin_pct_per_position: 0.40   # one position may tie up 40% of equity in margin; bigger orders are cut down
+  max_margin_pct_total: 0.80
 
-c10_account:                    # C10 afternoon continuation on the live account, as on practice
+c10_account:                    # C10 afternoon continuation on the whole account
   enabled: true
   allow_live: true
   symbols: [NDQ]
-  risk_pct: 0.0025
+  risk_pct: 0.03
+
+gold_breakout_account:          # gold overnight-range breakout on the whole account
+  enabled: true
+  allow_live: true
+  symbols: [XAUUSD]
+  risk_pct: 0.03
+
+h1_trend_account:               # gold H1 volatility trend on the whole account
+  enabled: true
+  allow_live: true
+  symbols: [XAUUSD]
+  risk_pct: 0.03
 
 shadow:
   enabled: true
-  modes: [playbook]             # paper book shown next to the live account (C10 trades on the account itself);
-                                # Nov 5 2026: was playbook_regime — the chop filter was removed (never helped in testing)
-  db_paths: {playbook: data/journal_playbook.sqlite}   # its own journal, so it doesn't continue the chop book's record
+  modes: [playbook_allhours]    # paper: the same playbook, all cells, all hours — what the filtered account leaves out
+  db_paths: {playbook_allhours: data/journal_playbook_allhours.sqlite}
   notify_trades: false
 
 learner:
