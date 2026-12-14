@@ -26,7 +26,7 @@ live_app:
     max_drawdown_pct: 0.70
     max_margin_pct_per_position: 0.90
     max_margin_pct_total: 0.95
-  hide: [US30, US2000]          # not shown on the live dashboard
+  hide: [US30, US2000, USDJPY]  # not shown on the live dashboard (USDJPY: the practice paper book only)
 
 selector:
   mode: playbook                # the account trades the playbook cells (filtered by playbook.account_allow)
@@ -41,6 +41,7 @@ instruments:
   NDQ: {trade: true}
   US30: {trade: false}          # watched only (other strategies read it as a peer); never traded on live
   US2000: {trade: false}
+  USDJPY: {trade: false}         # only for the practice yen_short paper book; never traded here
 
 playbook:
   frozen: true                  # cells change only when you promote a playbook.json (./fx.sh live promote-playbook)
