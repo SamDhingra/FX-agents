@@ -604,6 +604,20 @@ PY
              BUILDKIT_PROGRESS=plain $DC build fxagents </dev/null >logs/goldema-build.log 2>&1 || { echo "build failed — see logs/goldema-build.log"; exit 1; }
              $DC run --rm --no-deps -T -e FX_MODE=sim fxagents nice -n 10 python -m fxagents.gold_ema --period "$p_" </dev/null || exit $?
              [[ -f "$HOME/.ssh/fx_results" ]] && ./fx.sh publish ;;
+  ibstest)   # daily IBS swing, Gemini's contest strategy (registered Dec 14 2026, research/ibs_swing/): indices dip + gold
+             # momentum vs long-every-day controls. Needs: ./fx.sh export --name ibs_d --gran D --from 2015-06-01 --until 2026-10-01 --symbols NDQ US30 US2000 US500 JP225 XAUUSD
+             # ./fx.sh ibstest [seen|vault] → data/year_test/ibs_<period>/report.md
+             need_env; mkdir -p logs; p_="${2:-seen}"
+             BUILDKIT_PROGRESS=plain $DC build fxagents </dev/null >logs/ibstest-build.log 2>&1 || { echo "build failed — see logs/ibstest-build.log"; exit 1; }
+             $DC run --rm --no-deps -T -e FX_MODE=sim fxagents nice -n 10 python -m fxagents.ibs_test --period "$p_" </dev/null || exit $?
+             [[ -f "$HOME/.ssh/fx_results" ]] && ./fx.sh publish ;;
+  fxclock)   # three forex trades by the clock, Claude's contest strategy (registered Dec 14 2026, research/fx_clock/) at OANDA's spread.
+             # Needs: ./fx.sh export --name fx_m5 --gran M5 --from 2015-06-01 --until 2026-10-01 --symbols USDJPY EURUSD
+             # ./fx.sh fxclock [seen|vault] → data/year_test/fx_clock_<period>/report.md
+             need_env; mkdir -p logs; p_="${2:-seen}"
+             BUILDKIT_PROGRESS=plain $DC build fxagents </dev/null >logs/fxclock-build.log 2>&1 || { echo "build failed — see logs/fxclock-build.log"; exit 1; }
+             $DC run --rm --no-deps -T -e FX_MODE=sim fxagents nice -n 10 python -m fxagents.fx_clock_test --period "$p_" </dev/null || exit $?
+             [[ -f "$HOME/.ssh/fx_results" ]] && ./fx.sh publish ;;
   goldtrail) # trailing stop for the gold overnight breakout (registered Nov 3 2026, research/gold_trail/): paired vs no trail.
              # ./fx.sh goldtrail [seen|vault] → data/year_test/gold_trail_<period>/report.md
              need_env; mkdir -p logs; p_="${2:-seen}"

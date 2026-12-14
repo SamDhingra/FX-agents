@@ -27,7 +27,8 @@ from .config import apply_broker, load_config
 from .oanda import OandaFeed, oanda_from_cfg
 
 COLS = ["bid_o", "bid_h", "bid_l", "bid_c", "ask_o", "ask_h", "ask_l", "ask_c", "volume"]
-ALIASES = {"BTCUSD": "BTC_USD", "ETHUSD": "ETH_USD"}          # file name → OANDA instrument (not in config.yaml)
+ALIASES = {"BTCUSD": "BTC_USD", "ETHUSD": "ETH_USD", "US500": "SPX500_USD", "JP225": "JP225_USD",   # IBS / forex tests (Dec 14 2026)
+           "USDJPY": "USD_JPY", "EURUSD": "EUR_USD"}          # file name → OANDA instrument (not in config.yaml)
 STEP = {"M1": pd.Timedelta("1min"), "M5": pd.Timedelta("5min"), "H1": pd.Timedelta("1h"), "D": pd.Timedelta("1D")}
 
 
