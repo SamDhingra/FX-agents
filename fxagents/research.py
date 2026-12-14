@@ -43,8 +43,8 @@ log = logging.getLogger("research")
 
 TFS = ["1min", "3min", "5min", "15min", "30min", "1h"]
 SCALP_TFS = {"1min", "3min", "5min"}
-PEERS = {"NDQ": ["US30"], "US30": ["NDQ"], "XAUUSD": []}
-DEFAULT_SPREAD = {"XAUUSD": 0.62, "SPX": 0.50, "NDQ": 2.30, "US30": 3.00,   # OANDA 1m bid/ask medians, Oct 2024–Sep 2026
+PEERS = {"NDQ": ["US30"], "US30": ["NDQ"], "XAUUSD": [], "US2000": []}
+DEFAULT_SPREAD = {"XAUUSD": 0.62, "SPX": 0.50, "NDQ": 2.30, "US30": 3.00, "US2000": 0.40,   # US2000 measured Nov 10 2026; others: OANDA 1m bid/ask medians, Oct 2024–Sep 2026
                   "EURUSD": 0.00014, "GBPUSD": 0.00020, "AUDUSD": 0.00016}
 # A raw-spread ECN account (0.0–1 pip + ~$7 per lot round turn), as an all-in spread per round trip:
 # FX 0.2–0.3 pip raw + 0.7 pip commission; gold 0.12 + 0.07; indices typically commission-free.
@@ -175,6 +175,7 @@ def simulate_live(O, H, L, C, tmin, j0: int, side: int, stop: float, m: Mgmt, hs
     lvl = lambda k: px_in + side * (m.rr + (k - 1) * m.trail_step_r) * R                 # noqa: E731
     stop_after = lambda k: px_in + side * ((0.0 if k == 1 else m.rr + (k - 2) * m.trail_step_r) + m.lock_r) * R  # noqa: E731
     stop_px, step, adds = stop, 0, 0
+    j_t1 = -1                                         # the minute the first target was reached (-1: never)
     early_done = False
     open_q, avg, realized = 1.0, px_in, 0.0          # realized in price × qty (initial qty = 1)
     mfe, best_j = 0.0, j0
@@ -187,7 +188,7 @@ def simulate_live(O, H, L, C, tmin, j0: int, side: int, stop: float, m: Mgmt, hs
     def done(px, reason, j):
         tot = realized + (px - avg) * side * open_q
         return {"r": float(tot / R), "exit_reason": reason, "j_exit": int(j), "adds": adds, "steps": step,
-                "mfe": float(mfe), "R": float(R), "px_in": float(px_in)}
+                "mfe": float(mfe), "R": float(R), "px_in": float(px_in), "j_t1": int(j_t1)}
 
     def try_add(j, worst_stop, ref):
         """Add at market (fills at the ask/bid). The never-risk-open-profit check uses `ref` exactly as live
@@ -262,6 +263,7 @@ def simulate_live(O, H, L, C, tmin, j0: int, side: int, stop: float, m: Mgmt, hs
         while (hi - lvl(step + 1)) * side >= 0:
             step += 1
             if step == 1:
+                j_t1 = j
                 if full_exit:                         # scalp / tpX (or adds globally off): all out
                     return done(mkt, "target", j)
                 q = 0.0 if early_done else min(m.partial, open_q)     # an early partial replaces the 1R one
@@ -274,6 +276,11 @@ def simulate_live(O, H, L, C, tmin, j0: int, side: int, stop: float, m: Mgmt, hs
                 try_add(j, stop_px, lvl(step))
         if step < 1:
             continue
+        # 3b) runner target (Nov 9 2026): the rest closes at market once the mid reaches it, as the live manager does
+        if m.runner_target_r > 0:
+            tgt = max(m.runner_target_r, m.rr + m.trail_step_r)
+            if (hi - (px_in + side * tgt * R)) * side >= 0:
+                return done(mkt, "runner_target", j)
         # 4) runner rules (after the first target)
         if use_struct and j - k > j0 + k:
             p = j - k
@@ -396,6 +403,11 @@ def run_job(args) -> list[dict]:
     entry_ok = window_mask(close_ts, s_cfg["entry_windows"]) & ~late
     news = np.array([news_block(t) for t in close_ts], bool)
     min_align = float(cfg["bias"]["min_align"])
+    rc = cfg.get("research") or {}
+    # trade atlas (Nov 6 2026): keep neutral / counter-bias signals too (the bias score is still recorded on every
+    # trade), and run only the listed exit profiles. Both off by default, so every earlier test is unchanged.
+    ignore_bias = bool(rc.get("ignore_bias_rule"))
+    only_profiles = set(rc.get("profiles_only") or [])
     spread = float(((cfg.get("shadow") or {}).get("spread") or {}).get(sym, DEFAULT_SPREAD.get(sym, 0.0)))
     hs = spread / 2
     if "spread" in m1.columns:                      # a bid/ask export: the real spread of every minute (playbook test)
@@ -420,6 +432,8 @@ def run_job(args) -> list[dict]:
     ic = {**cfg["instruments"].get(sym, {}), **((load_specs_cached(cfg) or {}).get(sym, {}))}
     equity = float((cfg.get("playbook") or {}).get("equity_usd", 70000))
     profiles = mgmt_profiles(cfg, tf)
+    if only_profiles:
+        profiles = {k: v for k, v in profiles.items() if k.split("|")[0] in only_profiles}
     AN = analyst_arrays(m1, close1) if any(m.an_flip or m.an_break for m in profiles.values()) else None
     rows = []
     for cname in classes:
@@ -443,7 +457,7 @@ def run_job(args) -> list[dict]:
                 if i >= len(C_tf) - 1 or not entry_ok[i] or news[i]:
                     continue
                 sc = bias[i]
-                if not np.isfinite(sc) or s.side * sc < min_align:
+                if (not np.isfinite(sc) or s.side * sc < min_align) and not ignore_bias:
                     continue                                     # hard bias rule (neutral / counter skipped)
                 j0 = int(j_of[i])
                 if j0 < 0 or m1.index[j0] < df.index[i] or abs(C1[j0] - C_tf[i]) > 1e-9 * max(1.0, abs(C_tf[i])):
@@ -483,7 +497,8 @@ def run_job(args) -> list[dict]:
                                  "r": res["r"], "w": w, "rw": res["r"] * w * res["R"] / dist,
                                  "cost_r": spread * (1 + m.add_frac * res["adds"]) / res["R"],
                                  "exit": res["exit_reason"], "bars": int((res["j_exit"] - j0)), "adds": res["adds"],
-                                 "mfe": res["mfe"], "busy_self": busy})
+                                 "mfe": res["mfe"], "busy_self": busy, "R_px": res["R"],
+                                 "floor_px": float((getattr(s, "features", None) or {}).get("floor", np.nan))})
     log.info("%s %s: %d trades (%.0fs)", sym, tf, len(rows), time.time() - t0)
     return rows
 
@@ -541,8 +556,15 @@ def run_job_frame(args) -> pd.DataFrame:
     return pd.DataFrame(run_job(args))
 
 
-def run_all(cfg, symbols=None, tfs=None, classes=None, workers: int = 2) -> pd.DataFrame:
+def run_all(cfg, symbols=None, tfs=None, classes=None, workers: int = 2, merge: bool = False) -> pd.DataFrame:
+    """merge=True (Nov 10 2026): research only `symbols` and replace just their rows in the existing trades.pkl, so the
+    other instruments keep their current research (and their playbook cells)."""
     symbols = symbols or [s for s in cfg["instruments"] if (history_dir(cfg) / f"{s}.pkl").exists()]
+    if merge and not tfs:                         # same timeframes as the research being merged into
+        try:
+            tfs = json.loads((research_dir(cfg) / "trades_meta.json").read_text()).get("tfs")
+        except (OSError, ValueError):
+            tfs = None
     tfs = tfs or TFS
     classes = classes or list(SETUPS) + list(BUILTIN)
     # biggest jobs first so the two workers finish together
@@ -561,8 +583,18 @@ def run_all(cfg, symbols=None, tfs=None, classes=None, workers: int = 2) -> pd.D
     del parts
     out = research_dir(cfg)
     out.mkdir(parents=True, exist_ok=True)
+    meta = {"created": pd.Timestamp.now(tz=cfg["timezone"]).isoformat(timespec="seconds"),
+            "symbols": symbols, "tfs": tfs, "classes": classes}
+    if merge and (out / "trades.pkl").exists():
+        old = pd.read_pickle(out / "trades.pkl")
+        kept = old[~old["sym"].isin(symbols)] if len(old) and "sym" in old.columns else old
+        try:
+            prev = json.loads((out / "trades_meta.json").read_text())
+        except (OSError, ValueError):
+            prev = {}
+        meta["symbols"] = sorted(set(kept["sym"].unique() if len(kept) else []) | set(symbols))
+        meta["merged"] = {"researched_now": symbols, "kept_from": prev.get("created")}
+        df = pd.concat([kept, df], ignore_index=True) if len(df) else kept
     df.to_pickle(out / "trades.pkl")
-    (out / "trades_meta.json").write_text(json.dumps({
-        "created": pd.Timestamp.now(tz=cfg["timezone"]).isoformat(timespec="seconds"),
-        "symbols": symbols, "tfs": tfs, "classes": classes, "n": len(df)}, indent=1))
+    (out / "trades_meta.json").write_text(json.dumps({**meta, "n": len(df)}, indent=1))
     return df

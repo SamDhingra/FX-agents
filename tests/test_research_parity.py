@@ -43,9 +43,14 @@ def test_trend_profile_banks_partial_and_trails_runner_like_live(cfg):
     O, H, L, C = _path([100, 101, 102, 103, 104, 105, 104.5, 104.0, 103.0, 101.0, 100.0])
     n = len(C)
     m = research.mgmt_profiles(cfg, "15min")["trend"]
+    with_target = research.simulate_live(O, H, L, C, np.arange(n), 0, 1, 99.0, m, 0.0, np.zeros(n, bool), None, 480.0,
+                                         full_exit=research.full_exit(cfg, "trend"))
+    # Nov 9 2026 default: the runner closes at its target, 3R for a 2R first target: 0.5×2 + 0.5×3
+    assert with_target["exit_reason"] == "runner_target" and with_target["r"] == pytest.approx(2.5)
+    m.runner_target_r = 0.0
     res = research.simulate_live(O, H, L, C, np.arange(n), 0, 1, 99.0, m, 0.0, np.zeros(n, bool), None, 480.0,
                                  full_exit=research.full_exit(cfg, "trend"))
-    # half banked at 2R, the runner stopped at the trailed level (5R reached → stop 4.1R): 0.5×2 + 0.5×4.1
+    # no runner target: half banked at 2R, the runner stopped at the trailed level (5R reached → stop 4.1R): 0.5×2 + 0.5×4.1
     assert res["exit_reason"] != "target" and res["adds"] == 0
     assert res["r"] == pytest.approx(3.05)
     # scalp / tpX still close everything at the first target; with pyramiding globally off, so does trend (live)
@@ -295,3 +300,31 @@ def test_news_block_knows_fomc_2024_and_2025():
     for d in ("2024-01-31", "2024-12-18", "2025-03-19", "2025-12-10", "2026-09-16"):
         assert research.news_block(pd.Timestamp(f"{d} 14:00", tz=TZ)), d
     assert not research.news_block(pd.Timestamp("2025-03-12 14:00", tz=TZ))
+
+
+def test_merge_researches_one_instrument_and_keeps_the_others(tmp_path, monkeypatch):
+    """Nov 10 2026: `run_research.py --symbols US2000 --merge` replaces only US2000's rows in trades.pkl."""
+    import json
+    import pandas as pd
+    from fxagents import research as R
+    out = tmp_path / "research"
+    out.mkdir()
+    pd.DataFrame({"sym": ["NDQ", "US30", "US2000"], "tf": ["5min"] * 3, "r": [0.1, 0.2, 9.9]}).to_pickle(out / "trades.pkl")
+    (out / "trades_meta.json").write_text(json.dumps({"created": "2026-11-01", "tfs": ["5min", "15min"], "symbols": ["NDQ", "US30"]}))
+    monkeypatch.setattr(R, "research_dir", lambda cfg: out)
+    seen = []
+
+    class Ex:
+        def __init__(self, **k): pass
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+        def map(self, f, jobs):
+            for j in jobs:
+                seen.append((j[1], j[2]))
+                yield pd.DataFrame({"sym": [j[1]], "tf": [j[2]], "r": [0.5]})
+    monkeypatch.setattr(R, "ProcessPoolExecutor", Ex)
+    df = R.run_all({"timezone": "America/New_York", "instruments": {}}, ["US2000"], merge=True)
+    assert seen == [("US2000", "5min"), ("US2000", "15min")]             # the merged research's own timeframes
+    assert sorted(df.sym) == ["NDQ", "US2000", "US2000", "US30"] and 9.9 not in df.r.tolist()
+    m = json.loads((out / "trades_meta.json").read_text())
+    assert m["symbols"] == ["NDQ", "US2000", "US30"] and m["merged"]["kept_from"] == "2026-11-01"

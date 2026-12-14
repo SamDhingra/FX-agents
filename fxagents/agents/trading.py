@@ -197,11 +197,8 @@ class SelectorAgent(Agent):
                 "this_hour": h, "this_hour_exp_shrunk": round(shrunk, 3),
                 "recent": {"n": s["recent_n"], "exp": s["recent_exp"]},
                 "live_trades": live_rec, "rr": st.rr}
-            q = 1 / (1 + math.exp(-(3.0 * shrunk + 1.0 * s["recent_exp"]
-                                    + (0.5 * live_rec["expectancy"] if live_rec["n"] >= 5 else 0))))
-            if s["n"] < sel_cfg["min_trades_for_stats"]:
-                q *= 0.6
-            quant[st.id] = q
+            quant[st.id] = quant_score(shrunk, s["n"], s["recent_exp"], s.get("recent_n", 0), live_rec,
+                                       sel_cfg["min_trades_for_stats"])
         regime = self.regime(sym, hour_ts)
         rating = await self.ctx.jev.rate_strategies(sym, hour, regime, cands)
         w = jcfg["weight"]
@@ -219,7 +216,8 @@ class SelectorAgent(Agent):
         for r in ranked:   # best strategy per entry timeframe (5m and 15m each get a pick)
             tf = self.ctx.book.get(r["id"]).tf_label
             r["tf"] = tf
-            ok = r["combined"] >= jcfg["min_select_score"] and trade_ok >= 0.4 and per_tf.get(tf, 0) < sel_cfg["top_n_per_tf"]
+            tok_ok = trade_ok >= 0.4 or not jcfg.get("trade_ok_gate", True)   # Nov 9 2026: off — Jev showed no skill
+            ok = r["combined"] >= jcfg["min_select_score"] and tok_ok and per_tf.get(tf, 0) < sel_cfg["top_n_per_tf"]
             r["selected"] = ok
             if ok:
                 per_tf[tf] = per_tf.get(tf, 0) + 1
@@ -352,6 +350,22 @@ class TraderAgent(Agent):
 
 
 # ─────────────────────────────────────────────────────────────────────────────
+def quant_score(shrunk: float, n: int, recent_exp: float, recent_n: int, live_rec: dict, m: int,
+                old_penalty: bool = False) -> float:
+    """The hourly pick's statistical score, 0…1 (0.5 = no edge). Since Nov 9 2026 a strategy with few trades is not
+    cut by a flat ×0.6 (which kept every new strategy out, however good): instead each average counts in proportion to
+    its evidence, n / (n + m) with m = min_trades_for_stats. A new strategy with a positive record can be picked; three
+    lucky trades can't outrank a long positive record. old_penalty=True gives the rule before Nov 9 (for comparisons)."""
+    if old_penalty:
+        q = 1 / (1 + math.exp(-(3.0 * shrunk + 1.0 * recent_exp
+                                + (0.5 * live_rec.get("expectancy", 0.0) if (live_rec.get("n") or 0) >= 5 else 0))))
+        return q * 0.6 if n < m else q
+    ev = lambda k: k / (k + m) if k > 0 else 0.0                                    # noqa: E731
+    ln = live_rec.get("n") or 0
+    z = 3.0 * shrunk * ev(n) + 1.0 * recent_exp * ev(recent_n or n) + 0.5 * live_rec.get("expectancy", 0.0) * ev(ln)
+    return 1 / (1 + math.exp(-z))
+
+
 def jev_gate(g: dict, jc: dict) -> bool:
     """True = the signal may go on to Risk. 'enforce': quality and confidence gates block.
     'advisory': Jev's grade never blocks (except below advisory_floor) — it sets the size instead.
@@ -360,10 +374,14 @@ def jev_gate(g: dict, jc: dict) -> bool:
     The thresholds are used exactly as configured (a hidden ×0.8 on the confidence used to lower the bar)."""
     if jc.get("signal_gate", "enforce") == "advisory":
         q, c = float(g.get("quality", 0)), float(g.get("confidence", 0))
-        lo, hi = jc.get("size_from_quality", [0.3, 0.7])
-        g["size_mult"] = round(0.5 + 0.5 * min(1.0, max(0.0, (q - lo) / (hi - lo))), 3)   # 0.5× … 1.0×, never above normal risk
-        if g.get("fallback"):
-            g["size_mult"] = 0.5
+        band = jc.get("size_from_quality", [0.3, 0.7])
+        if not band:                                      # null = Jev's grade is logged only and never changes size
+            g["size_mult"] = 1.0
+        else:
+            lo, hi = band
+            g["size_mult"] = round(0.5 + 0.5 * min(1.0, max(0.0, (q - lo) / (hi - lo))), 3)   # 0.5× … 1.0×
+            if g.get("fallback"):
+                g["size_mult"] = 0.5
         return q >= jc.get("advisory_floor", 0.0)
     if g.get("fallback") and jc.get("fallback_blocks", True):
         return False
@@ -436,7 +454,7 @@ class RiskAgent(Agent):
             return self._reject(rec, "already positioned in symbol")
         # NDQ / US30 move together: one index position at a time for EVERY book, not just playbook entries
         # (Oct 2026 audit F7 — the cap used to depend on the playbook passing its `group` metadata)
-        grp = pb.get("group") or {"members": list(r.get("index_group", ["NDQ", "US30"])),
+        grp = pb.get("group") or {"members": list(r.get("index_group", ["NDQ", "US30", "US2000"])),
                                   "max": int(r.get("index_group_max", 1))}
         if sig.symbol in grp.get("members", []) and \
                 sum(p.symbol in grp["members"] and p.side == sig.side for p in open_pos) >= int(grp.get("max", 99)):
@@ -486,7 +504,9 @@ class RiskAgent(Agent):
         equity = self.state.equity or await self.ctx.broker.equity()
         if not equity or equity <= 0:
             return self._reject(rec, "account equity unknown (broker or FX rate unavailable)")
-        risk_ccy = equity * r["risk_per_trade_pct"] * risk_mult
+        # risk.main_capital_frac (Dec 14 2026, live): this book is sized on that share of the account (e.g. 0.5);
+        # the margin room below still uses the whole account
+        risk_ccy = equity * float(r.get("main_capital_frac", 1.0) or 1.0) * r["risk_per_trade_pct"] * risk_mult
         step, min_u = qty_rules(ic)
         # brokers that take a price bound (OANDA priceBound): the fill can be up to `slip` worse than `price`,
         # so size for that worst case and send the bound with the order
@@ -509,6 +529,11 @@ class RiskAgent(Agent):
                        jev_source=req["grade"]["source"], reason=sig.reason,
                        bias_mode=gate["mode"], risk_mult=round(risk_mult, 3))
         pos.meta["m15_live"] = self.m15_tag(sig)                         # shadow tag, never used to decide (Oct 26 2026)
+        w = self.m15_wait_tag(sig)                                      # shadow tag, never used to decide (Nov 2 2026)
+        if w is not None:
+            pos.meta["m15_wait"] = w
+            if w:
+                pos.log(now, "m15_wait_tag", note="last M15 candle closed against: m15_wait1 would wait one M15 candle")
         if sig.features.get("draw"):
             pos.meta["draw"] = sig.features["draw"]                      # what the setup saw, for the trade chart
         if bound:
@@ -578,6 +603,23 @@ class RiskAgent(Agent):
             rv.submit_entry(sig=sig, pos=pos, price=px, spread=spread, cost_r=cost_r)
         except Exception as e:  # noqa: BLE001 — a review must never stop or delay an entry
             self.log.warning("dynamic review hook: %r", e)
+
+    def m15_wait_tag(self, sig: Signal) -> bool | None:
+        """m15_wait1 shadow tag (Nov 2 2026, research/m15_wait): did the last COMPLETED 15m candle close against a 3m/5m
+        entry? The rule (wait for the next M15 close) passed its single 2016–2020 judgement narrowly (+0.009R); it is
+        only recorded here. None for other timeframes or without bars."""
+        m = re.search(r":(\d+)m@", sig.strategy or "")
+        if not m or int(m.group(1)) not in (3, 5) or self.ctx.store is None:
+            return None
+        try:
+            b = self.ctx.store.tf(sig.symbol, "15min")
+            b = b[b.index + pd.Timedelta("15min") <= pd.Timestamp(sig.ts)]
+            if not len(b):
+                return None
+            o, c = float(b["open"].iloc[-1]), float(b["close"].iloc[-1])
+            return bool((c - o) * sig.side < 0)
+        except Exception:  # noqa: BLE001 — a tag must never stop an entry
+            return None
 
     def m15_tag(self, sig: Signal) -> bool | None:
         """Shadow tag (Oct 26 2026): is the 15m candle in progress moving against a 3m / 5m entry? Not confirmed on
@@ -782,6 +824,14 @@ class PositionManagerAgent(Agent):
         #    ratchets the stop toward profit and is re-sent on a ≥0.1R improvement
         if pos.stage >= 1 and pos.risk_per_unit:
             run = self.m.get("runner") or {}
+            # runner target (Nov 9 2026): the rest of the trade closes once price reaches target_r (never below the
+            # first target + one step: a 2R trend target runs to 3R). Same rule as research.simulate_live.
+            tr = float(run.get("target_r", 0) or 0)
+            if tr > 0:
+                tgt = pos.entry + pos.side * max(tr, pos.rr + self.m["trail_step_r"]) * pos.risk_per_unit
+                pos.meta["runner_target"] = tgt                  # shown on the dashboard's position card
+                if (hi - tgt) * pos.side >= 0:
+                    return await self.close(pos, tgt, "runner_target", limit=True)
             gap = float(self.m.get("trail_gap_r", 0) or 0)
             cands = []
             if gap > 0:
@@ -946,8 +996,15 @@ class PositionManagerAgent(Agent):
         await self.finalize(pos, ev["price"], reason)
 
     async def on_pre_news(self, ev):
-        """Just before a release: protect winners (stop to breakeven+), close everything else."""
+        """Just before a release: protect winners (stop to breakeven+), close everything else.
+        Paper books that run a frozen rule with its own exits (external_mgmt: C10, gold breakout, H1 trend, EMA/RSI,
+        daily RSI2) are left alone: their tested rules hold through news, and the paper record must match the test
+        (Nov 9 2026, Astra exit review). On the practice account the safety exit still applies to every trade."""
+        paper = getattr(self.ctx, "book_key", None) not in (None, "live")
         for pos in list(self.state.positions.values()):
+            if paper and pos.meta.get("external_mgmt"):
+                pos.log(self.now(), "pre_news_skipped", event=ev.get("event"), why="frozen rule book: holds through news")
+                continue
             px = self.state.last_prices.get(pos.symbol, pos.entry)
             if ev["action"] == "protect" and pos.r_now(px) > self.m["lock_r"] + 0.05:
                 be = pos.entry + pos.side * self.m["lock_r"] * pos.risk_per_unit
@@ -1022,6 +1079,40 @@ class PositionManagerAgent(Agent):
     async def on_flatten_symbol(self, ev):
         for pos in [p for p in list(self.state.positions.values()) if p.symbol == ev["symbol"]]:
             await self.close(pos, self.state.last_prices.get(pos.symbol, pos.entry), f"flatten: {ev.get('why')}")
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+def account_block(cfg, state, sym: str, side: int) -> str:
+    """The practice account's limits that apply to a frozen rule trading on the account (C10, gold breakout, gold H1
+    trend): entries blocked / hold, watch-only instrument, max open positions, one position per symbol, and the
+    one-index-per-direction cap. Returns why it is blocked, or ""."""
+    r = cfg["risk"]
+    if getattr(state, "entries_blocked", ""):
+        return f"entries blocked: {state.entries_blocked}"
+    if getattr(state, "hold", ""):
+        return state.hold
+    if cfg["instruments"].get(sym, {}).get("trade", True) is False:
+        return f"instrument off: {sym} is watch-only (trade: false)"
+    open_pos = [p for p in state.positions.values() if p.status == "open"]
+    if len(open_pos) >= r["max_open_positions"]:
+        return "max open positions"
+    if sum(p.symbol == sym for p in open_pos) >= r["max_positions_per_symbol"]:
+        return "already positioned in symbol"
+    grp = list(r.get("index_group", ["NDQ", "US30", "US2000"]))
+    if sym in grp and sum(p.symbol in grp and p.side == side for p in open_pos) >= int(r.get("index_group_max", 1)):
+        return "index group full (one index position per direction at a time)"
+    return ""
+
+
+def account_margin_cap(cfg, state, ic: dict, price: float, equity: float, qty: float, step: float) -> float:
+    """Cut a frozen rule's account order to the per-position and total margin budgets."""
+    r = cfg["risk"]
+    mpu = margin_per_unit(ic, price)
+    if not mpu:
+        return qty
+    room = min(r.get("max_margin_pct_per_position", 0.25) * equity,
+               r.get("max_margin_pct_total", 0.60) * equity - margin_in_use(cfg, state))
+    return min(qty, max(0.0, floor_step(room / mpu, step)))
 
 
 # ─────────────────────────────────────────────────────────────────────────────

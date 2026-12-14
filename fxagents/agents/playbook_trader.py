@@ -167,6 +167,28 @@ class PlaybookAgent(Agent):
             self.refreshing = False
 
 
+def _tf_key(tf: str) -> str:
+    """'5m' / '5min' / '1h' → minutes as text, so the allowlist accepts either spelling."""
+    s = str(tf).strip()
+    if s.endswith("m") and not s.endswith("min"):
+        s += "in"
+    try:
+        return str(int(pd.Timedelta(s).total_seconds() // 60))
+    except (ValueError, TypeError):
+        return s
+
+
+def cell_allowed(cfg, setup: str, sym: str, tf: str, shadow: bool = False) -> bool:
+    allow = (cfg.get("playbook") or {}).get("account_allow")
+    if shadow or not allow:
+        return True
+    for item in allow.get(sym) or []:
+        name, _, want_tf = str(item).partition(":")
+        if name == setup and (not want_tf or _tf_key(want_tf) == _tf_key(tf)):
+            return True
+    return False
+
+
 class PlaybookTrader(TraderAgent):
     name = "trader"
 
@@ -177,6 +199,11 @@ class PlaybookTrader(TraderAgent):
     @property
     def holder(self) -> PlaybookHolder:
         return getattr(self.ctx, "playbook", None) or PlaybookHolder()
+
+    def allowed(self, cell: Cell) -> bool:
+        """playbook.account_allow (Dec 14 2026, live): the account trades only the listed setups per instrument,
+        "setup" (any timeframe) or "setup:5min". Paper books are never filtered. No list = every cell."""
+        return cell_allowed(self.cfg, cell.d.get("setup", ""), cell.sym, cell.tf, getattr(self.ctx, "is_shadow", False))
 
     def capacity_block(self, sym: str, cell: Cell, side: int = 0) -> str | None:
         pol = self.holder.policy
@@ -214,7 +241,7 @@ class PlaybookTrader(TraderAgent):
     async def on_signal_bar(self, ev):
         self.beat()
         sym, tf = ev["symbol"], ev["tf"]
-        cells = self.holder.for_bar(sym, tf)
+        cells = [c for c in self.holder.for_bar(sym, tf) if self.allowed(c)]
         if not cells:
             return
         if self.cfg["instruments"].get(sym, {}).get("trade", True) is False:

@@ -13,16 +13,18 @@ import csv
 import hmac
 import io
 import json
+import re
 from pathlib import Path
 
 import pandas as pd
 
 from .. import units
-from . import biasgrid, extras, ghosts, insights
+from . import analysis, biasgrid, extras, ghosts, insights
 from .ask import Asker
 from .lessons import LessonWriter
 from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
-from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse
+from .jsonsafe import JSONResponse, dumps as jdumps
 from ..timeutil import tfloor
 
 STATIC = Path(__file__).parent / "static"
@@ -298,6 +300,18 @@ def build_app(ctx) -> FastAPI:
             units.trade(bk(request).cfg, r)
         return rows
 
+    @app.get("/api/trades/{trade_id}")
+    async def api_trade(trade_id: str, request: Request):
+        """One trade, shaped like /api/trades rows, for opening it from the Analysis page (Nov 7 2026)."""
+        need(request)
+        r = bk(request).journal.trade_by_id(trade_id)
+        if r is None:
+            raise HTTPException(404, "no such trade")
+        r["events"] = json.loads(r["events"] or "[]")
+        r["draw"] = json.loads(r["draw"]) if r.get("draw") else None
+        units.trade(bk(request).cfg, r)
+        return r
+
     @app.get("/api/now")
     async def api_now(request: Request):
         need(request)
@@ -320,7 +334,7 @@ def build_app(ctx) -> FastAPI:
                 out["lesson"] = await lw.for_trade(c, trade_id)     # a closed trade without one gets it now
             except Exception:  # noqa: BLE001 — never fail the story over a lesson
                 pass
-        return JSONResponse(json.loads(json.dumps(out, default=str)))
+        return JSONResponse(json.loads(jdumps(out)))
 
     @app.get("/api/bars")
     async def api_bars(request: Request, symbol: str, start: str, end: str):
@@ -336,12 +350,12 @@ def build_app(ctx) -> FastAPI:
         need(request)
         body = await request.json()
         out = await asker.answer(str(body.get("question", "")), body.get("history") or [])
-        return JSONResponse(json.loads(json.dumps(out, default=str)))
+        return JSONResponse(json.loads(jdumps(out)))
 
     @app.get("/api/timeline")
     async def api_timeline(request: Request, day: str | None = None):
         need(request)
-        return JSONResponse(json.loads(json.dumps(extras.timeline(ctx, bk(request), day), default=str)))
+        return JSONResponse(json.loads(jdumps(extras.timeline(ctx, bk(request), day))))
 
     @app.get("/api/atlas")
     async def api_atlas(request: Request):
@@ -369,7 +383,7 @@ def build_app(ctx) -> FastAPI:
     @app.get("/api/recap")
     async def api_recap(request: Request, day: str | None = None, ai: int = 0):
         need(request)
-        rc = json.loads(json.dumps(extras.recap(ctx, day), default=str))
+        rc = json.loads(jdumps(extras.recap(ctx, day)))
         if ai:
             rc.update(await asker.narrate(rc))
         else:
@@ -458,12 +472,41 @@ def build_app(ctx) -> FastAPI:
         out["recent"] = dscore.recent_reviews(c.journal, 50)
         out["config"] = {"enabled": bool(dyn.get("enabled")), "books": dyn.get("books"), "claude_model": dyn.get("claude_model"),
                          "openai_model": dyn.get("openai_model") or None, "prompt_version": PROMPT_VERSION}
-        return JSONResponse(json.loads(json.dumps(out, default=str)))
+        return JSONResponse(json.loads(jdumps(out)))
 
     @app.get("/api/bias_grid")
     async def api_bias_grid(request: Request):
         need(request)
         return JSONResponse(biasgrid.grid(bk(request)))
+
+    @app.get("/api/analysis")
+    async def api_analysis(request: Request, days: int = 30, symbol: str = "", setup: str = "", side: str = "", tf: str = "",
+                           profile: str = "", session: str = "", bias: str = "", day: str = ""):
+        """Analysis page (Nov 4 2026): setup scorecard with what happened to the signals, refusal reasons, hours,
+        weekdays, exits, bias relation, givebacks — for the selected book (?book=) over the last `days`."""
+        need(request)
+        c = bk(request)
+        out = analysis.build(c.journal.db, max(1, min(int(days), 3650)),       # same thread as every other journal read
+                             c.state.now if getattr(c.state, "now", None) is not None else None,
+                             {"symbol": symbol, "setup": setup, "side": side, "tf": tf, "profile": profile, "session": session,
+                              "bias": bias}, c.cfg, day=day if day == "today" or re.fullmatch(r"\d{4}-\d{2}-\d{2}", day or "") else None)
+        if out.get("day"):                       # the day report also shows what is still open, under the same filters
+            f = out["filters"]
+            mult = lambda s: float((c.cfg["instruments"].get(s) or {}).get("multiplier", 1))  # noqa: E731
+            ops = []
+            for p in c.state.positions.values():
+                if p.status != "open":
+                    continue
+                d = p.to_public(mult(p.symbol))
+                tag = {"symbol": p.symbol, "setup": analysis.setup_of(p.strategy), "side": d["side"],
+                       "tf": analysis.tf_of(p.strategy), "profile": analysis.profile_of(p.strategy),
+                       "bias": str(p.bias_mode or "—"),
+                       "session": analysis.session_of(pd.Timestamp(d["opened"]).tz_convert(analysis.NY).hour)}
+                if all(str(tag.get(k)) == str(v) for k, v in f.items() if k in tag):
+                    ops.append({k: d[k] for k in ("id", "symbol", "side", "strategy", "opened", "entry", "stop", "target",
+                                                  "price", "r_now", "unrealized", "realized")} | {"setup": tag["setup"], "tf": tag["tf"]})
+            out["open"] = sorted(ops, key=lambda x: x["opened"], reverse=True)
+        return JSONResponse(out)
 
     @app.get("/api/signals")
     async def api_signals(request: Request, limit: int = 100):
@@ -523,20 +566,53 @@ def build_app(ctx) -> FastAPI:
         bk(request).journal.set_note(trade_id, str(body.get("note", ""))[:2000])
         return {"ok": True}
 
+    @app.post("/api/positions/{pos_id}/manual")
+    async def manual_action(pos_id: str, request: Request):
+        """Close / break-even / partial / stop on ONE open trade, by hand (Nov 9 2026), for the account or a paper book
+        (?book=). Routed through that book's position manager, so the broker rules apply (stops only toward profit,
+        a partial must leave something open). Owner-only on the live site; token-protected here."""
+        need(request, always=True)
+        c = bk(request)
+        b = await request.json()
+        act = str(b.get("action", ""))
+        if act not in ("close", "breakeven", "stop", "partial"):
+            raise HTTPException(400, "unknown action")
+        ev = {"action": act, "id": pos_id, "by": "dashboard"}
+        if act == "stop":
+            try:
+                ev["price"] = float(b["price"])
+            except (KeyError, TypeError, ValueError):
+                raise HTTPException(400, "stop price needed") from None
+        if act == "partial":
+            ev["frac"] = float(b.get("frac") or 0)
+        await c.bus.publish("manual", ev)
+        res = ev.get("result") or {"ok": False, "msg": "no position manager answered"}
+        c.state.alert("info" if res.get("ok") else "warn", f"manual {act} {pos_id}: {res.get('msg', '')}"
+                      + ("" if c is ctx else f" ({getattr(c, 'book_key', 'paper')})"))
+        return res
+
     @app.post("/api/control/{action}")
     async def control(action: str, request: Request):
         need(request, always=True)
-        st = ctx.state
+        c = bk(request)                       # ?book=<mode>: pause / resume a paper book (Nov 4 2026); flatten: account only
+        st = c.state
         if action == "pause":
             st.trading_enabled, st.halt_reason = False, "paused from dashboard"
         elif action == "resume":
+            if (st.halt_reason or "").startswith("max drawdown") and st.equity > 0:
+                st.equity_peak = st.equity    # resuming after a drawdown halt accepts it: measure the next one from here
             st.trading_enabled, st.halt_reason = True, ""
         elif action == "flatten":
+            if c is not ctx:
+                raise HTTPException(400, "flatten is for the account only")
             st.trading_enabled, st.halt_reason = False, "flattened from dashboard"
             await ctx.bus.publish("flatten_all", "dashboard")
         else:
             raise HTTPException(400, "unknown action")
-        st.alert("warn", f"control: {action}")
+        st.alert("warn", f"control: {action}" + ("" if c is ctx else f" ({getattr(c, 'book_key', 'paper')})"))
+        rs = getattr(c, "runtime_store", None)
+        if rs is not None:
+            rs.save(st)                       # a paper book's halt / resume survives a restart
         return {"ok": True, "trading_enabled": st.trading_enabled}
 
     @app.post("/webhook/tradingview")
@@ -567,7 +643,7 @@ def build_app(ctx) -> FastAPI:
         await websocket.accept()
         try:
             while True:
-                await websocket.send_text(json.dumps(snapshot(c), default=str))
+                await websocket.send_text(jdumps(snapshot(c)))
                 await asyncio.sleep(1.0)
         except (WebSocketDisconnect, RuntimeError):
             return

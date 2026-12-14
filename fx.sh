@@ -477,6 +477,158 @@ PY
              if [[ "$p_" == nostop ]]; then a_=(--period vault --nostop); else a_=(--period "$p_"); fi
              $DC run --rm --no-deps -T -e FX_MODE=sim fxagents nice -n 10 python -m fxagents.news_fade "${a_[@]}" </dev/null || exit $?
              [[ -f "$HOME/.ssh/fx_results" ]] && ./fx.sh publish ;;
+  choper)    # efficiency-ratio chop filter (registered Nov 3 2026, research/chop_er/): skip playbook 3m/5m entries when ER(12)
+             # 15m < 0.30; stricter judge. ./fx.sh choper [seen|vault] → data/year_test/chop_er_<period>/report.md
+             need_env; mkdir -p logs; p_="${2:-seen}"
+             BUILDKIT_PROGRESS=plain $DC build fxagents </dev/null >logs/choper-build.log 2>&1 || { echo "build failed — see logs/choper-build.log"; exit 1; }
+             $DC run --rm --no-deps -T -e FX_MODE=sim fxagents nice -n 10 python -m fxagents.chop_er --period "$p_" </dev/null || exit $?
+             [[ -f "$HOME/.ssh/fx_results" ]] && ./fx.sh publish ;;
+  entryedge) # do the playbook's entries beat random timing? (registered Nov 5 2026, research/entry_edge/)
+             # ./fx.sh entryedge [seen|vault] → data/year_test/entry_edge_<period>/report.md
+             need_env; mkdir -p logs; p_="${2:-seen}"
+             BUILDKIT_PROGRESS=plain $DC build fxagents </dev/null >logs/entryedge-build.log 2>&1 || { echo "build failed — see logs/entryedge-build.log"; exit 1; }
+             $DC run --rm --no-deps -T -e FX_MODE=sim fxagents nice -n 10 python -m fxagents.entry_edge --period "$p_" </dev/null || exit $?
+             [[ -f "$HOME/.ssh/fx_results" ]] && ./fx.sh publish ;;
+  pickcompare) # the hourly pick before vs after taking Jev out (Nov 9 2026), re-picked from the logged hours (read-only):
+             # ./fx.sh pickcompare [days=14] → data/year_test/pick_compare/report.md
+             $DC run --rm --no-deps -T -e FX_MODE=sim fxagents python -m fxagents.pick_why compare "${2:-14}" </dev/null || exit $?
+             [[ -f "$HOME/.ssh/fx_results" ]] && ./fx.sh publish ;;
+  pickwhy)   # why the practice account's hourly pick does / doesn't choose a strategy (read-only):
+             # ./fx.sh pickwhy [name=sr_rejection] [days=7]
+             $DC run --rm --no-deps -T -e FX_MODE=sim fxagents python -m fxagents.pick_why "${2:-sr_rejection}" --days "${3:-7}" --publish </dev/null || exit $?
+             [[ -f "$HOME/.ssh/fx_results" ]] && ./fx.sh publish ;;
+  atlas)     # trade atlas (Nov 6 2026): strategy × instrument × timeframe × hour × bias (aligned / neutral / counter), R and pips
+             #   ./fx.sh atlas              forward report from every book's journal (+ the history report from finished jobs)
+             #   ./fx.sh atlas run [1]      the 2021 → Sep 2026 history grid first (bias rule off, all hours; hours to run;
+             #                              resumable — run it again after a stop and finished jobs are kept), then both reports
+             # → data/year_test/atlas_forward/report.md, data/year_test/atlas_history/{report.md,cells.csv}
+             need_env; mkdir -p logs
+             if [[ "${2:-}" == "run" ]]; then
+               for s_ in dev_m1 holdout_m1; do [[ -d "data/export/$s_" || -d data/history_x/seen_2021_2026 ]] || { echo "no data/export/$s_ — run ./fx.sh export first"; exit 1; }; done
+               BUILDKIT_PROGRESS=plain $DC build fxagents </dev/null >logs/atlas-build.log 2>&1 || { echo "build failed — see logs/atlas-build.log"; exit 1; }
+               $DC run --rm --no-deps -T -e FX_MODE=sim fxagents nice -n 10 python -m fxagents.trade_atlas run --workers "${3:-1}" </dev/null || exit $?
+             fi
+             $DC run --rm --no-deps -T -e FX_MODE=sim fxagents python -m fxagents.trade_atlas forward </dev/null || exit $?
+             if [[ -d data/year_test/atlas_trades && "${2:-}" != "run" ]]; then
+               $DC run --rm --no-deps -T -e FX_MODE=sim fxagents python -m fxagents.trade_atlas history </dev/null || exit $?
+             fi
+             [[ -f "$HOME/.ssh/fx_results" ]] && ./fx.sh publish ;;
+  dailywhy)  # why the daily RSI(2)/ADX(2) book has (not) traded (read-only; Nov 9 2026): ./fx.sh dailywhy [since=2026-10-20]
+             need_env
+             $DC run --rm --no-deps -T -e FX_MODE=sim fxagents python -m fxagents.daily_why --since "${2:-2026-10-20}" --publish </dev/null || exit $?
+             [[ -f "$HOME/.ssh/fx_results" ]] && ./fx.sh publish ;;
+  cellwhy)   # why a setup is / isn't in the playbook, day by day (read-only): ./fx.sh cellwhy [setup=sr_rejection] [days=14] [old]
+             # (a 4th word, e.g. 'old', judges with the NDQ/US30 rules in force before Nov 4 2026)
+             $DC run --rm --no-deps -T -e FX_MODE=sim fxagents python -m fxagents.cell_why "${2:-sr_rejection}" --days "${3:-14}" ${4:+--old-index-rules} --publish </dev/null || exit $?
+             [[ -f "$HOME/.ssh/fx_results" ]] && ./fx.sh publish ;;
+  trendprotect) # protection before +2R for the playbook's trend-profile trades (registered Nov 4 2026, research/trend_protect/):
+             # ./fx.sh trendprotect [seen|vault] → data/year_test/trend_protect_<period>/report.md
+             need_env; mkdir -p logs; p_="${2:-seen}"
+             BUILDKIT_PROGRESS=plain $DC build fxagents </dev/null >logs/trendprotect-build.log 2>&1 || { echo "build failed — see logs/trendprotect-build.log"; exit 1; }
+             $DC run --rm --no-deps -T -e FX_MODE=sim fxagents nice -n 10 python -m fxagents.trend_protect --period "$p_" </dev/null || exit $?
+             [[ -f "$HOME/.ssh/fx_results" ]] && ./fx.sh publish ;;
+  dowdata)   # Dow 30 member minute bars from Alpaca (free account; ALPACA_KEY_ID / ALPACA_SECRET_KEY in .env), for the US30
+             # one-stock reversal test. Resumable: run it again after a stop. → data/dow_m1/ (not published)
+             need_env; mkdir -p logs
+             grep -q '^ALPACA_KEY_ID=.' .env && grep -q '^ALPACA_SECRET_KEY=.' .env || { echo "add ALPACA_KEY_ID= and ALPACA_SECRET_KEY= to .env (free Alpaca account → API keys)"; exit 1; }
+             BUILDKIT_PROGRESS=plain $DC build fxagents </dev/null >logs/dowdata-build.log 2>&1 || { echo "build failed — see logs/dowdata-build.log"; exit 1; }
+             $DC run --rm --no-deps -T -e FX_MODE=sim fxagents nice -n 10 python -m fxagents.dow_data fetch "${@:2}" </dev/null ;;
+  dowrev)    # US30 one-stock reversal (registered Nov 7 2026, research/dow_reversal/): ./fx.sh dowrev [seen|vault]
+             # → data/year_test/dow_reversal_<stage>/report.md. Needs ./fx.sh dowdata first. vault only after a seen pass.
+             need_env; mkdir -p logs; st_="${2:-seen}"
+             [[ -d data/dow_m1 ]] || { echo "no data/dow_m1 — run ./fx.sh dowdata first"; exit 1; }
+             BUILDKIT_PROGRESS=plain $DC build fxagents </dev/null >logs/dowrev-build.log 2>&1 || { echo "build failed — see logs/dowrev-build.log"; exit 1; }
+             $DC run --rm --no-deps -T -e FX_MODE=sim fxagents nice -n 10 python -m fxagents.dow_reversal "$st_" </dev/null || exit $?
+             [[ -f "$HOME/.ssh/fx_results" ]] && ./fx.sh publish ;;
+  floorexit) # early exit when the ICT OTE / DTFX Zone floor breaks (registered Nov 9 2026, research/floor_exit/):
+             # ./fx.sh floorexit [seen|vault] → data/year_test/floor_exit_<stage>/report.md (vault only after a seen pass)
+             need_env; mkdir -p logs; st_="${2:-seen}"
+             case "$st_" in seen) h_=data/history_x/seen_2021_2026; sets_="holdout_m1 dev_m1";; vault) h_=data/history_x/old_2016_2020; sets_="old_m1 old_m1_idx";; *) echo "stage: seen | vault"; exit 1;; esac
+             if [[ ! -d "$h_" ]]; then for s_ in $sets_; do [[ -d "data/export/$s_" ]] || { echo "no $h_ and no data/export/$s_ — run ./fx.sh export first"; exit 1; }; done; fi
+             BUILDKIT_PROGRESS=plain $DC build fxagents </dev/null >logs/floorexit-build.log 2>&1 || { echo "build failed — see logs/floorexit-build.log"; exit 1; }
+             $DC run --rm --no-deps -T -e FX_MODE=sim fxagents nice -n 10 python -m fxagents.floor_exit "$st_" --workers "${3:-2}" </dev/null || exit $?
+             [[ -f "$HOME/.ssh/fx_results" ]] && ./fx.sh publish ;;
+  jevreplay) # can Jev read the next hour from anonymised candles? (registered Nov 9 2026, research/jev_replay/)
+             # ./fx.sh jevreplay [dry|run] [concurrency]  → data/year_test/jev_replay/report.md
+             # dry = count decisions + cost estimate, no Jev call. run = runs in the background (≈15k calls, ≈$0.30),
+             # resumable: answers are cached, so running it again only asks what is missing. Follow: tail -f logs/jevreplay.log
+             need_env; mkdir -p logs; md_="${2:-run}"; cc_="${3:-4}"
+             [[ -d data/export/dev_m1 ]] || { echo "no data/export/dev_m1 — run ./fx.sh export first"; exit 1; }
+             grep -q '^TYPESAFE_API_KEY=.\+' .env || { echo "TYPESAFE_API_KEY is empty in .env"; exit 1; }
+             BUILDKIT_PROGRESS=plain $DC build fxagents </dev/null >logs/jevreplay-build.log 2>&1 || { echo "build failed — see logs/jevreplay-build.log"; exit 1; }
+             if [[ "$md_" == dry ]]; then
+               $DC run --rm --no-deps -T -e FX_MODE=sim fxagents python -m fxagents.jev_replay --dry-run </dev/null; exit $?
+             fi
+             nohup bash -c "$DC run --rm --no-deps -T -e FX_MODE=sim fxagents nice -n 10 python -m fxagents.jev_replay --concurrency $cc_ </dev/null && { [[ -f \"$HOME/.ssh/fx_results\" ]] && ./fx.sh publish; }" >logs/jevreplay.log 2>&1 &
+             echo "started in the background (pid $!). Follow: tail -f logs/jevreplay.log — it publishes when complete." ;;
+  imom)      # intraday momentum into the close (registered Nov 7 2026, research/imom/): 15:30 → 16:00 NY in the direction of
+             # the previous 16:00 → 15:30 move. ./fx.sh imom [seen|vault] → data/year_test/imom_<stage>/report.md
+             # seen = 2021 → Sep 2026 (US30 decides); vault = 2016–2020, only if US30 passed seen.
+             need_env; mkdir -p logs; st_="${2:-seen}"
+             case "$st_" in seen) sets_="holdout_m1 dev_m1";; vault) sets_="old_m1_idx";; *) echo "stage: seen | vault"; exit 1;; esac
+             for s_ in $sets_; do [[ -d "data/export/$s_" ]] || { echo "no data/export/$s_ — run ./fx.sh export first"; exit 1; }; done
+             BUILDKIT_PROGRESS=plain $DC build fxagents </dev/null >logs/imom-build.log 2>&1 || { echo "build failed — see logs/imom-build.log"; exit 1; }
+             $DC run --rm --no-deps -T -e FX_MODE=sim fxagents nice -n 10 python -m fxagents.imom "$st_" </dev/null || exit $?
+             [[ -f "$HOME/.ssh/fx_results" ]] && ./fx.sh publish ;;
+  emav3)     # EMA21 round 3 (registered Nov 7 2026, research/ema_v3/): cross without RSI, and 1h-aligned, with the live
+             # 3×ATR stop and a random-timing control. ./fx.sh emav3 [dev|holdout|vault] → data/year_test/ema_v3_<stage>/report.md
+             # holdout runs only what passed dev; vault only one nominee that passed holdout.
+             need_env; mkdir -p logs; st_="${2:-dev}"
+             case "$st_" in dev) ex_=dev_m1;; holdout) ex_=holdout_m1;; vault) ex_=old_m1;; *) echo "stage: dev | holdout | vault"; exit 1;; esac
+             [[ -d "data/export/$ex_" ]] || { echo "no data/export/$ex_ — run ./fx.sh export first"; exit 1; }
+             BUILDKIT_PROGRESS=plain $DC build fxagents </dev/null >logs/emav3-build.log 2>&1 || { echo "build failed — see logs/emav3-build.log"; exit 1; }
+             $DC run --rm --no-deps -T -e FX_MODE=sim fxagents nice -n 10 python -m fxagents.ema_v3 "$st_" </dev/null || exit $?
+             [[ -f "$HOME/.ssh/fx_results" ]] && ./fx.sh publish ;;
+  goldadd05) # gold breakout add-on-resume armed at +0.5R (registered Nov 3 2026, research/gold_add05/): judged ONCE on
+             # 2016–2020. ./fx.sh goldadd05 → data/year_test/gold_add05_vault/report.md
+             need_env; mkdir -p logs
+             BUILDKIT_PROGRESS=plain $DC build fxagents </dev/null >logs/goldadd05-build.log 2>&1 || { echo "build failed — see logs/goldadd05-build.log"; exit 1; }
+             $DC run --rm --no-deps -T -e FX_MODE=sim fxagents nice -n 10 python -m fxagents.gold_add05 </dev/null || exit $?
+             [[ -f "$HOME/.ssh/fx_results" ]] && ./fx.sh publish ;;
+  goldmore)  # gold breakout: no-progress exit + add when a pullback resumes (registered Nov 3 2026, research/gold_more/).
+             # ./fx.sh goldmore [seen|vault] → data/year_test/gold_more_<period>/report.md
+             need_env; mkdir -p logs; p_="${2:-seen}"
+             BUILDKIT_PROGRESS=plain $DC build fxagents </dev/null >logs/goldmore-build.log 2>&1 || { echo "build failed — see logs/goldmore-build.log"; exit 1; }
+             $DC run --rm --no-deps -T -e FX_MODE=sim fxagents nice -n 10 python -m fxagents.gold_more --period "$p_" </dev/null || exit $?
+             [[ -f "$HOME/.ssh/fx_results" ]] && ./fx.sh publish ;;
+  goldladder) # ladder management for the gold breakout (registered Nov 3 2026, research/gold_ladder/): half ratchet,
+             # half runner, one re-entry, setup-broken rule; plus big-day diagnosis. ./fx.sh goldladder [seen|vault]
+             need_env; mkdir -p logs; p_="${2:-seen}"
+             BUILDKIT_PROGRESS=plain $DC build fxagents </dev/null >logs/goldladder-build.log 2>&1 || { echo "build failed — see logs/goldladder-build.log"; exit 1; }
+             $DC run --rm --no-deps -T -e FX_MODE=sim fxagents nice -n 10 python -m fxagents.gold_ladder --period "$p_" </dev/null || exit $?
+             [[ -f "$HOME/.ssh/fx_results" ]] && ./fx.sh publish ;;
+  goldema)   # EMA exit for the gold overnight breakout (registered Dec 14 2026, research/gold_ema/): once +0.5R, out when a
+             # 15m candle closes beyond EMA 9 against the trade; paired vs the book today + give-back / runner diagnosis.
+             # ./fx.sh goldema [seen|vault] → data/year_test/gold_ema_<period>/report.md (vault only after a seen pass)
+             need_env; mkdir -p logs; p_="${2:-seen}"
+             BUILDKIT_PROGRESS=plain $DC build fxagents </dev/null >logs/goldema-build.log 2>&1 || { echo "build failed — see logs/goldema-build.log"; exit 1; }
+             $DC run --rm --no-deps -T -e FX_MODE=sim fxagents nice -n 10 python -m fxagents.gold_ema --period "$p_" </dev/null || exit $?
+             [[ -f "$HOME/.ssh/fx_results" ]] && ./fx.sh publish ;;
+  goldtrail) # trailing stop for the gold overnight breakout (registered Nov 3 2026, research/gold_trail/): paired vs no trail.
+             # ./fx.sh goldtrail [seen|vault] → data/year_test/gold_trail_<period>/report.md
+             need_env; mkdir -p logs; p_="${2:-seen}"
+             BUILDKIT_PROGRESS=plain $DC build fxagents </dev/null >logs/goldtrail-build.log 2>&1 || { echo "build failed — see logs/goldtrail-build.log"; exit 1; }
+             $DC run --rm --no-deps -T -e FX_MODE=sim fxagents nice -n 10 python -m fxagents.gold_trail --period "$p_" </dev/null || exit $?
+             [[ -f "$HOME/.ssh/fx_results" ]] && ./fx.sh publish ;;
+  m15wait)   # wait one M15 candle before entering against a fresh M15 close (registered Nov 2 2026, research/m15_wait/):
+             # judged ONCE on 2016–2020, 2021–2026 shown. ./fx.sh m15wait → data/year_test/m15_wait/report.md
+             need_env; mkdir -p logs
+             BUILDKIT_PROGRESS=plain $DC build fxagents </dev/null >logs/m15wait-build.log 2>&1 || { echo "build failed — see logs/m15wait-build.log"; exit 1; }
+             $DC run --rm --no-deps -T -e FX_MODE=sim fxagents nice -n 10 python -m fxagents.m15_wait </dev/null || exit $?
+             [[ -f "$HOME/.ssh/fx_results" ]] && ./fx.sh publish ;;
+  supertrend) # SuperTrend(10,3) + EMA 200 + RSI 14 (registered Nov 2 2026, research/supertrend/): 15m, NDQ + gold + US30, real
+             # bid/ask, vs a random-timing control. ./fx.sh supertrend [seen|vault] → data/year_test/supertrend_<period>/report.md
+             need_env; mkdir -p logs; p_="${2:-seen}"
+             BUILDKIT_PROGRESS=plain $DC build fxagents </dev/null >logs/supertrend-build.log 2>&1 || { echo "build failed — see logs/supertrend-build.log"; exit 1; }
+             $DC run --rm --no-deps -T -e FX_MODE=sim fxagents nice -n 10 python -m fxagents.supertrend_test --period "$p_" </dev/null || exit $?
+             [[ -f "$HOME/.ssh/fx_results" ]] && ./fx.sh publish ;;
+  trendhold) # held trend rules (1h/4h, no flatten, financing 5%/yr) + NDQ-only SuperTrend (vault) + SuperTrend inside
+             # EMA21/RSI55 incl. gold 06:00 (registered Nov 2 2026, research/trend_hold/). ./fx.sh trendhold [seen|vault]
+             # → data/year_test/trend_hold_<period>/report.md (vault: NDQ check + every primary that passed seen; once each)
+             need_env; mkdir -p logs; p_="${2:-seen}"
+             BUILDKIT_PROGRESS=plain $DC build fxagents </dev/null >logs/trendhold-build.log 2>&1 || { echo "build failed — see logs/trendhold-build.log"; exit 1; }
+             $DC run --rm --no-deps -T -e FX_MODE=sim fxagents nice -n 10 python -m fxagents.trend_hold_test --period "$p_" </dev/null || exit $?
+             [[ -f "$HOME/.ssh/fx_results" ]] && ./fx.sh publish ;;
   hoursbias) # all-hours / no-bias playbook test (registered Oct 29 2026, research/hours_bias/): the current playbook replayed with
              # entries 20:00 → 15:50 and the bias rule off; H = trades outside today's windows (aligned), B = inside but the bias
              # rule would refuse. Judged on 2021 → Oct 7 2025. ./fx.sh hoursbias [seen|vault] [workers]
@@ -583,7 +735,7 @@ PY
   *) cat <<USAGE
 ./fx.sh up | down | restart [svc] | logs [svc] | status | update | localize <file> | test | check | sim [days] | backtest [days] [opts] | research
         backup | why [from] [to] [days] | setup-test <setup> [symbols]
-        yeartest [days] [opts] | bbtest [symbols] | newstrats [days] | astra15 | export … | holdout … | rule … | regimecheck | cisd | breakout | gemini [set] [rules] | gemsmc [rules] | pattest [set] | patgold | scalp | sweepvwap | sweeponly | reclaimv2 | smcidm | volbrk | h4don | bt <plugin> [data] [SYM] | btsetups SYM | bthtf | btcancel | candles | mgmtreplay [days] | live setup|up|update|logs|users|add-owner|promote-playbook | reconcile [days] | tradeprobe [ids] | repair [--apply] | fxcprobe [days] | exitstudy [days] | analystcheck [days] | pbtest [workers] | roomcheck [seen|vault] | m15timing [seen|vault] | newsstudy | newsfade [test|vault|nostop] | hoursbias [seen|vault] [workers] | candlecheck | liqtest | liqtoday [days] | dynbackfill [book] [n] [redo] [fresh] [dry] | dynprobe | dynexplain [book] | dynpostmortem [book] [n] [dry] | pbmacd | fbr | ndqorb | jevcheck | record [SYMBOL] | lab … | publish-setup | publish | pause | resume | flatten | vnc
+        yeartest [days] [opts] | bbtest [symbols] | newstrats [days] | astra15 | export … | holdout … | rule … | regimecheck | cisd | breakout | gemini [set] [rules] | gemsmc [rules] | pattest [set] | patgold | scalp | sweepvwap | sweeponly | reclaimv2 | smcidm | volbrk | h4don | bt <plugin> [data] [SYM] | btsetups SYM | bthtf | btcancel | candles | mgmtreplay [days] | live setup|up|update|logs|users|add-owner|promote-playbook | reconcile [days] | tradeprobe [ids] | repair [--apply] | fxcprobe [days] | exitstudy [days] | analystcheck [days] | pbtest [workers] | roomcheck [seen|vault] | m15timing [seen|vault] | newsstudy | newsfade [test|vault|nostop] | hoursbias [seen|vault] [workers] | m15wait | choper [seen|vault] | goldtrail [seen|vault] | goldladder [seen|vault] | goldmore [seen|vault] | goldadd05 | trendprotect [seen|vault] | cellwhy [setup] [days] | pickwhy [name] [days] | pickcompare [days] | entryedge [seen|vault] | supertrend [seen|vault] | trendhold [seen|vault] | candlecheck | liqtest | liqtoday [days] | dynbackfill [book] [n] [redo] [fresh] [dry] | dynprobe | dynexplain [book] | dynpostmortem [book] [n] [dry] | pbmacd | fbr | ndqorb | jevcheck | record [SYMBOL] | lab … | publish-setup | publish | pause | resume | flatten | vnc
 services: fxagents, cloudflared (+ ib-gateway when COMPOSE_PROFILES=ibkr)
 USAGE
   ;;

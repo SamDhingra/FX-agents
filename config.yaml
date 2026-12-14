@@ -58,6 +58,17 @@ instruments:
     sim_start_price: 46500
     sim_daily_vol: 0.009
     oanda: {instrument: US30_USD, multiplier: 1, commission_per_unit: 0, max_units: 20}
+  US2000:                       # Russell 2000 (added Nov 9 2026, Sam). Traded on the practice account by the hourly pick
+                                # once its strategies have stats; inside the index group (one index position per direction)
+    contract: {secType: CONTFUT, symbol: M2K, exchange: CME}     # Micro Russell 2000, $5 per point
+    multiplier: 5
+    tick_size: 0.1
+    commission_per_unit: 0.62
+    max_units: 20
+    sim_start_price: 2815
+    sim_daily_vol: 0.015
+    oanda: {instrument: US2000_USD, multiplier: 1, commission_per_unit: 0, max_units: 200}
+    optional: true              # if this OANDA account doesn't offer US2000_USD, it is dropped with a warning (no start-up failure)
   # Forex majors (EURUSD/GBPUSD/AUDUSD) were removed in Oct 2026: watch-only since they were added, never traded,
   # and clearly negative after OANDA spreads in every test. To watch one again, add it here with `trade: false`.
 
@@ -76,7 +87,9 @@ bias:
   safeguards:
     suspend_after_losses: 2      # 2 bias-aligned losses in a row on a symbol → bias suspended…
                                  # …until the 1H structure prints a fresh break (either way)
-    jev_audit: true              # hourly: Jev judges whether the bias is still valid
+    release_on_new_day: true     # …or the next trading day starts (17:00 NY), whichever is first (Nov 12 2026)
+    jev_audit: false             # hourly Jev check of the bias (in doubt → half size). Off since Nov 12 2026: Jev showed no
+                                 # skill in the Nov 9 replay, so it no longer changes size or setups
     audit_doubt_below: 0.35      #   below this → "in doubt": half size, only A-grade setups
     doubt_min_quality: 0.7
     reversal_exception: true     # counter-bias trade ONLY if: liquidity pool raided (PDH/PDL/Asia)
@@ -112,7 +125,7 @@ risk:
   max_margin_pct_per_position: 0.25  # margin-funded brokers (OANDA): one position ties up at most 25% of equity
   max_margin_pct_total: 0.60         # …and all positions together at most 60%
   max_positions_per_symbol: 1
-  index_group: [NDQ, US30]           # these move together …
+  index_group: [NDQ, US30, US2000]   # these move together …
   index_group_max: 1                 # … so at most one index position per DIRECTION (long NDQ blocks long US30, not short US30)
   daily_loss_limit_pct: 0.02         # kill switch: flatten + halt for the day at -2%
   max_drawdown_pct: 0.06             # kill switch vs. equity peak
@@ -148,6 +161,10 @@ management:
   trail_step_r: 1.0            # each further +1R step trails the stop up one step
   trail_gap_r: 0                # >0: after the first target the stop also follows the best price this far behind (R)
   runner:                       # after the first target (tested on ~46k research trades, same entries):
+    target_r: 2.0               #   Nov 9 2026: the runner closes at +2R (trend trades, first target 2R: at +3R).
+                                #   0 = no target. Fixed targets and the trailed runner tested within 0.01R of each
+                                #   other (90-day test: all out at 2R −0.222R vs runner −0.228R), so this ends trades
+                                #   cleanly at no measured cost
     stall_minutes: 45           #   no new best price for 45 min → stop tightens to best − 0.5R; trades that keep
     stall_gap_r: 0.5            #   making new highs are left alone (0 = off)
     add_mode: structure         #   step = add at each +1R step (incl. right after the partial) · structure = add
@@ -167,20 +184,22 @@ jev:
   enabled: true                # falls back to the local heuristic scorer if no TYPESAFE_API_KEY
   model: null                  # null = account default (jev-latest). Every decision logs the model that answered; pin a version here once TypeSafe names one
   timeout_s: 6
-  weight: 0.6                  # blend: weight × Jev + (1 − weight) × quant stats
+  weight: 0.0                  # blend: weight × Jev + (1 − weight) × quant stats. Was 0.6; 0 since Nov 9 2026 — the Jev replay
+                               # (research/jev_replay/) found no skill: the hourly pick now ranks on the quant stats alone
   min_select_score: 0.55       # below this, the symbol sits out the hour
   min_signal_quality: 0.5      # per-setup gate
   min_signal_confidence: 0.4   # was 0.5 with a hidden ×0.8 in the code (= 0.40 effective): same bar, now written where you can see it
   fallback_blocks: true        # Jev down/timeout → the signal is skipped, not graded by the local heuristic
-  signal_gate: enforce         # enforce: the two gates above block trades | advisory: Jev never blocks, its grade sets size
+  signal_gate: advisory        # Nov 9 2026 (was enforce). enforce: the two gates above block trades | advisory: Jev never blocks, its grade sets size
   advisory_floor: 0.0          # advisory only: block below this quality (0 = never block)
-  size_from_quality: [0.3, 0.7]  # advisory only: quality ≤0.3 → half size, ≥0.7 → full size (never above normal risk)
+  size_from_quality: null      # advisory only: [lo, hi] = quality ≤lo → half size, ≥hi → full size; null = Jev never changes size
+  trade_ok_gate: false         # true = Jev's 'trade this hour?' answer < 0.4 sits the instrument out (off since Nov 9 2026)
 
 selector:
   mode: hourly_pick            # hourly_pick: this hour's top strategy per TF | setup_first: scan every strategy each bar
                                # | playbook: the research-selected cells (see `playbook:` below)
   top_n_per_tf: 1              # per symbol per hour: best 5m strategy + best 15m strategy
-  min_trades_for_stats: 8
+  min_trades_for_stats: 8      # evidence scale: a record of n trades counts n / (n + 8) — no flat cut for new strategies (Nov 9 2026)
   hour_shrinkage_k: 12         # Bayesian shrink of hour-of-day stats toward overall
 
 evaluator:
@@ -200,8 +219,23 @@ evaluator:
 c10_account:
   enabled: true
   symbols: [NDQ]
-  risk_pct: 0.0025             # half the normal 0.5%
+  risk_pct: 0.005              # the normal 0.5% (Nov 9 2026, Sam; was 0.25%, halved because 2016–2020 wasn't significant)
   allow_live: false            # never on a real-money account unless you set this
+
+# ── Gold breakout and gold H1 trend on the account (Nov 9 2026, Sam) ──
+# Same frozen rules as the paper books (shadow.gold_breakout / shadow.h1_vol_trend parameters), real practice orders,
+# inside the account's limits. Evidence: gold breakout passed Oct 2024–Sep 2026 but not the 2021–Sep 2024 holdout and
+# was ~flat on 2016–2020; H1 trend was positive but not significant (+0.07R, 103 trades). The paper books keep running.
+gold_breakout_account:
+  enabled: true
+  symbols: [XAUUSD]
+  risk_pct: 0.005              # 0.5% of the account at the 1% stop
+  allow_live: false
+h1_trend_account:
+  enabled: true
+  symbols: [XAUUSD]
+  risk_pct: 0.005              # 0.5% of the account at the 2 × ATR(1h) stop
+  allow_live: false
 
 # ── Learner (runs inside the Strategist) ──
 learner:
@@ -281,17 +315,17 @@ shadow:
   enabled: true
   h1_vol_trend:                 # the audit's H1-VOL-TREND spec on paper, rules frozen (agents/h1_trend_trader.py)
     symbols: [XAUUSD]
-    risk_pct: 0.001             # constant 0.10% of the book's equity per trade
+    risk_pct: 0.005             # 0.50% of the book's equity per trade (Nov 9 2026, Sam: was 0.10%; R results unchanged)
   mode: playbook                # what the shadow book runs (default: setup_first if the real book is hourly_pick)
   ema21_rsi55:                  # Sam's EMA21 + RSI 55 rule on paper, rules frozen (agents/ema_rsi_trader.py)
-    symbols: [XAUUSD, US30]
+    symbols: [XAUUSD]           # US30 dropped Nov 2 2026 (Sam: losing on paper); gold kept
     risk_pct: 0.001             # 0.10% of the book's equity at the protective stop
     stop_atr: 3.0               # protective stop (not part of the tested rule): 3 × ATR(14, 15m) beyond entry
     sides: [long, short]        # short = exact mirror (close crosses below EMA21, RSI < 45; exit on a close above); Oct 17 2026
   gold_breakout:                # Gold Breakout 15M (WillyAlgoTrader) on paper, rules frozen (agents/breakout_trader.py);
                                 # passed Oct 2024–Sep 2026, NOT the 2021–Sep 2024 holdout → forward record only
     symbols: [XAUUSD]
-    risk_pct: 0.001             # 0.10% of the book's equity at the 1% stop
+    risk_pct: 0.005             # 0.50% of the book's equity at the 1% stop (Nov 9 2026, Sam: was 0.10%)
     sl_pct: 1.0                 # stop 1% of the fill price
     range_end_hour: 7           # range 00:00–07:00 broker time
     close_hour: 20              # flat 20:00 broker time; no target
@@ -304,15 +338,17 @@ shadow:
   c10_afternoon:                # ChatGPT's C10 v2 (morning direction held to 13:00 → continue to 15:45) on paper, rules
                                 # frozen (agents/c10_trader.py); passed 2021–Sep 2026 NDQ, vault +0.082R not significant
     symbols: [NDQ]
-    risk_pct: 0.001             # 0.10% of the book's equity at the 1.25-ATR stop
-  modes: [playbook, playbook_regime, playbook_allhours, playbook_nobias, h1_vol_trend, ema21_rsi55, gold_breakout, daily_rsi2_adx2, c10_afternoon]  # shadow books; playbook_regime = the playbook + chop/trend routing (fxagents/regime.py); playbook_allhours = the playbook with entries 20:00 → 15:50 NY, no session gaps; playbook_nobias = the playbook with the bias rule off (both Oct 29 2026, paper) (overrides `mode`); several run side by side, each with its own journal.
+    risk_pct: 0.005             # 0.50% of the book's equity at the 1.25-ATR stop (Nov 9 2026, Sam: was 0.10%)
+  modes: [playbook, playbook_allhours, playbook_nobias, playbook_nobias_allhours, h1_vol_trend, ema21_rsi55, gold_breakout, daily_rsi2_adx2, c10_afternoon]  # shadow books (Nov 5 2026: the chop filter is gone — the 'Playbook + chop filter' book (playbook_regime) was removed, and the chop + no-bias + all-hours book lost its chop filter and is now playbook_nobias_allhours = bias rule off, entries 20:00 → 15:50, continuing that book's journal (see shadow.db_paths)); playbook_allhours = the playbook with entries 20:00 → 15:50 NY, no session gaps; playbook_nobias = the playbook with the bias rule off (both Oct 29 2026, paper) (overrides `mode`); several run side by side, each with its own journal.
                                   # setup_first was dropped in Oct 2026 (−10R over 35 live trades);
                                   # the first keeps db_path / journal_shadow.sqlite, others journal_<mode>.sqlite
+  db_paths: {playbook_nobias_allhours: data/journal_playbook_regime_nobias.sqlite}   # Nov 5 2026: renamed book keeps its record
   notify_trades: false          # phone alerts for shadow entries/exits (the daily summary always has a shadow line)
   spread:                       # full spread in price points (virtual fills pay half on entry and exit)
     XAUUSD: 0.62                # gold/NDQ/US30: median opening spread of OANDA 1m bid/ask, Oct 2024–Sep 2026
     NDQ: 2.30                   # (was 0.40 / 1.50 / 2.50 — estimates that understated real costs)
     US30: 3.00
+    US2000: 0.40                # measured Nov 10 2026: median of the last 90 days of 1-minute history (90th pct 0.5)
   # db_path: data/journal_shadow.sqlite   # default: next to the main journal
 
 # ── Playbook strategy (selector.mode or shadow.mode = playbook) ──
@@ -326,9 +362,15 @@ playbook:
   pinned: []                    # cells always traded, whatever the weekly selection picks (still capped per instrument), e.g.
     # - {setup: london_breakout, sym: XAUUSD, tf: 5min, params: {min_body_atr: 0.5}, n: 46, win_rate: 0.50, exp_r: -0.13}
     # (London breakout was pinned on 64 days of data, then unpinned: over a year on gold 5m it lost −0.13R/trade.)
-  # instruments:                       # per-instrument overrides, e.g.
-  #   XAUUSD: {max_positions: 2, max_cells: 10, min_p: 0.45}
-  #   NDQ:    {min_p: 0.60, k_p: 40, min_n: 30}
+  # Nov 4 2026 (Sam): NDQ and US30 no longer get stricter selection than gold — same expectancy floor (0.02R), same
+  # shrinkage (k_p 20) and minimum trades (25), up to 10 cells and 2 positions each, and the one-index-position-per-
+  # direction cap lifted to 2. (Before: 'selective', min_e 0.03, k_p 40, min_n 30, 4 cells, 1 position, 1 index per
+  # direction.) Paper playbook books only; takes effect at the next selection (./fx.sh research --select).
+  index_group_max: 2
+  instruments:
+    NDQ:  {min_e: 0.02, max_cells: 10, max_positions: 2, k_p: null, min_n: null}
+    US30: {min_e: 0.02, max_cells: 10, max_positions: 2, k_p: null, min_n: null}
+    US2000: {min_e: 0.02, max_cells: 10, max_positions: 2, k_p: null, min_n: null}
 
 # ── 90-day setup map: every setup backtested by symbol × hour × weekday (heatmap + setup-first prior) ──
 setup_map:

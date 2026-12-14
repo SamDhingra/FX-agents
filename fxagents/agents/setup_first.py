@@ -328,18 +328,25 @@ class ShadowFeedAgent(Agent):
         await self.sh.bus.publish("clock", now)
 
 
-MODES = ("hourly_pick", "setup_first", "playbook", "playbook_regime", "playbook_allhours", "playbook_nobias",
-         "h1_vol_trend", "ema21_rsi55", "gold_breakout", "daily_rsi2_adx2", "c10_afternoon")
-PLAYBOOK_MODES = ("playbook", "playbook_regime", "playbook_allhours", "playbook_nobias")
+MODES = ("hourly_pick", "setup_first", "playbook", "playbook_regime", "playbook_allhours", "playbook_nobias", "playbook_regime_nobias",
+         "playbook_nobias_allhours", "h1_vol_trend", "ema21_rsi55", "gold_breakout", "daily_rsi2_adx2", "c10_afternoon")
+PLAYBOOK_MODES = ("playbook", "playbook_regime", "playbook_allhours", "playbook_nobias", "playbook_regime_nobias",
+                  "playbook_nobias_allhours")
+NOBIAS_MODES = ("playbook_nobias", "playbook_regime_nobias", "playbook_nobias_allhours")   # the hard bias rule switched off (paper)
+REGIME_MODES = ("playbook_regime", "playbook_regime_nobias")       # chop/trend routing (regime.py)
 # playbook_allhours (Oct 29 2026, Sam): the same cells with no gaps between sessions — entries 20:00 → 15:50 NY
 # (the 15:50 flatten and the "no entries in the last 20 minutes before it" rule still apply, so the last entry is
 # 15:29; the 17:00–20:00 daily break stays closed). News blackouts unchanged. Paper only.
 ALLHOURS_WINDOWS = [["20:00", "23:59"], ["00:00", "15:50"]]
 
 
+# Nov 5 2026: the chop + no-bias book lost its chop filter and became playbook_nobias_allhours (no bias rule, all hours)
+ALLHOURS_MODES = ("playbook_allhours", "playbook_regime_nobias", "playbook_nobias_allhours")
+
+
 def book_cfg(cfg: dict, mode: str) -> dict:
-    """The config a shadow book runs with: the main config, except the allhours book's entry windows."""
-    if mode != "playbook_allhours":
+    """The config a shadow book runs with: the main config, except the all-hours books' entry windows."""
+    if mode not in ALLHOURS_MODES:
         return cfg
     c = copy.deepcopy(cfg)
     c["sessions"]["entry_windows"] = [list(w) for w in ALLHOURS_WINDOWS]
@@ -394,7 +401,7 @@ def build_shadow(main: Ctx, equity: float, mode: str | None = None, first: bool 
     mode = mode or (shadow_modes(cfg) or ["setup_first"])[0]
     journal = Journal(shadow_db_for(cfg, mode, first))
     sctx = Ctx(book_cfg(cfg, mode), bus, st, main.store, broker, journal, main.jev, main.book, main.news)
-    sctx.ignore_bias = mode == "playbook_nobias"     # Oct 29 2026: the playbook with the hard bias rule switched off (paper)
+    sctx.ignore_bias = mode in NOBIAS_MODES     # Oct 29 2026 (+ Nov 4: chop routing without the bias rule): paper only
     if mode == "h1_vol_trend":
         from .h1_trend_trader import H1VolTrendTrader
         trader = H1VolTrendTrader(sctx)
@@ -413,7 +420,7 @@ def build_shadow(main: Ctx, equity: float, mode: str | None = None, first: bool 
     elif mode in PLAYBOOK_MODES:
         from .playbook_trader import PlaybookHolder, PlaybookTrader
         sctx.playbook = getattr(main, "playbook", None) or PlaybookHolder()
-        sctx.regime_route = mode == "playbook_regime"     # same cells, plus the chop/trend routing (regime.py)
+        sctx.regime_route = mode in REGIME_MODES     # same cells, plus the chop/trend routing (regime.py)
         trader = PlaybookTrader(sctx)
     else:
         trader = SetupFirstTrader(sctx) if mode == "setup_first" else TraderAgent(sctx)
@@ -431,6 +438,48 @@ def build_shadow(main: Ctx, equity: float, mode: str | None = None, first: bool 
     if cfg["mode"] in ("paper", "live") and not cfg.get("replay"):
         restore_shadow(sctx, journal.path)
     return sctx, agents, feed
+
+
+def rebuild_balance(sctx: Ctx, now) -> float | None:
+    """A paper book's balance after a restart (Nov 3 2026). It used to restart at the practice account's equity, so after
+    each update every paper book showed the same number. Now: the book's starting capital (its journal's first equity
+    reading) + everything its trades have realized since. Today's start = that minus what closed today; the peak is the
+    highest balance after any close. Returns the balance, or None when the book has no history yet (fresh book)."""
+    db = sctx.journal.db
+    first = db.execute("SELECT ts, equity FROM equity ORDER BY ts ASC LIMIT 1").fetchone()
+    if not first or not first[1] or first[1] <= 0:
+        return None
+    ts0, base = str(first[0]), float(first[1])
+    rows = db.execute("SELECT closed, COALESCE(realized, 0), status FROM trades WHERE opened >= ? ORDER BY COALESCE(closed, '9999')",
+                      (ts0,)).fetchall()
+    st, broker = sctx.state, sctx.broker
+    cash, peak = base, base
+    from ..structure import trading_day as _tday
+    tz = sctx.cfg.get("timezone", "America/New_York")
+    ny = lambda x: (lambda t: t.tz_convert(tz) if t.tz is not None else t)(pd.Timestamp(x))
+    try:
+        day0 = _tday(ny(now))                                     # 17:00 NY trading day the clock is in
+    except Exception:  # noqa: BLE001
+        day0 = None
+    today_real = 0.0
+    for closed, realized, status in rows:
+        cash += float(realized)
+        if status == "closed":
+            peak = max(peak, cash)
+            if day0 is not None and closed:
+                try:
+                    if _tday(ny(closed)) == day0:
+                        today_real += float(realized)
+                except Exception:  # noqa: BLE001
+                    pass
+    broker.cash = cash
+    st.equity = cash + sum(p.unrealized(st.last_prices.get(p.symbol, p.entry), broker.mult(p.symbol))
+                           for p in broker.open_positions.values())
+    st.equity_peak = max(peak, st.equity)
+    st.day_start_equity = cash - today_real
+    log.info("shadow %s: balance rebuilt from its journal: %.2f (start %.2f, %d trades)",
+             getattr(sctx, "book_key", ""), cash, base, len(rows))
+    return cash
 
 
 def restore_shadow(sctx: Ctx, journal_path: str) -> int:
@@ -461,6 +510,10 @@ def restore_shadow(sctx: Ctx, journal_path: str) -> int:
         n += 1
     if halt:
         st.trading_enabled, st.halt_reason = False, halt
+    try:
+        rebuild_balance(sctx, now)
+    except Exception as e:  # noqa: BLE001 — a bad journal must never stop the app
+        log.warning("shadow %s: could not rebuild the balance (%s)", getattr(sctx, "book_key", ""), e)
     for topic in ("position_opened", "position_updated", "position_closed", "stop_filled", "clock"):
         sctx.bus.subscribe(topic, lambda _ev, store=store, st=st: store.save(st))
     sctx.runtime_store = store

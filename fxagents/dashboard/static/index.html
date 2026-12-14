@@ -12,7 +12,7 @@
 <meta name="apple-mobile-web-app-title" content="FX-Agents">
 <meta name="mobile-web-app-capable" content="yes">
 <title>FX-Agents · Trading workspace</title>
-<script>(()=>{const d=document.documentElement.dataset;d.theme=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';d.surface='glass';d.accent='iris';d.motion='auto';d.skin='pro';d.theme='dark';d.surface='solid';try{if(!localStorage.getItem('fx-v10')){localStorage.setItem('fx-v10','1');localStorage.setItem('fx-skin','pro');localStorage.setItem('fx-theme','dark');localStorage.setItem('fx-surface','solid')}for(const [key,allowed] of Object.entries({theme:['light','dark'],surface:['glass','solid'],accent:['iris','ocean','amber'],motion:['auto','off'],skin:['classic','ink','mint','carbon','pro']})){const v=localStorage.getItem('fx-'+key);if(allowed.includes(v))d[key]=v}}catch(e){}})();</script>
+<script>(()=>{const d=document.documentElement.dataset;d.theme=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';d.surface='glass';d.accent='iris';d.motion='auto';d.skin='pro';d.theme='dark';d.surface='solid';try{if(!localStorage.getItem('fx-v10')){localStorage.setItem('fx-v10','1');localStorage.setItem('fx-skin','pro');localStorage.setItem('fx-theme','dark');localStorage.setItem('fx-surface','solid')}for(const [key,allowed] of Object.entries({theme:['light','dark'],surface:['glass','solid'],accent:['iris','ocean','amber'],motion:['auto','off'],skin:['classic','ink','mint','carbon','pro','midnight','nord','ocean','rose','dune','paper']})){const v=localStorage.getItem('fx-'+key);if(allowed.includes(v))d[key]=v}}catch(e){}})();</script>
 <style>
 :root{
   color-scheme: dark;
@@ -304,7 +304,7 @@ body.noscroll{overflow:hidden} body.noscroll .toasts{display:none}
 .shbar::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--book);flex:none}
 body.shadow .shbar{display:flex}
 
-body.shadow #pause, body.shadow #flatten{display:none}
+body.shadow #flatten{display:none}
 .tag.gh{background:var(--ghost-soft);border-color:transparent;color:var(--ghost)}
 .verdict{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
 .verdict b{font-size:20px;letter-spacing:-.2px}
@@ -694,6 +694,10 @@ dialog.sheetdlg{z-index:70}
 .atlwrap svg{display:block}.atc{cursor:pointer}
 .rcbtn{margin-left:auto;font-size:12.5px;padding:6px 10px}
 #recapDialog{width:min(560px,calc(100vw - 24px));max-height:calc(100dvh - 40px);padding:0;border:1px solid var(--line-2);border-radius:18px;background:var(--card);color:var(--text);overflow:auto}
+#anRange .anday{display:inline-flex;align-items:center;gap:6px;cursor:pointer}
+#anRange .anday input{padding:2px 4px;border:0;background:transparent;color:inherit;font:inherit;max-width:130px}
+.antrades tr[data-tid]{cursor:pointer}
+.antrades tr[data-tid]:hover td{background:var(--card-2)}
 #recapDialog::backdrop{background:rgb(5 8 15 / .55);backdrop-filter:blur(3px)}
 #rcBody{padding:18px 20px 22px}
 .rchead{display:flex;align-items:flex-end;gap:12px}.rchead h3{margin:4px 0 0;font-size:20px}.rchead .eyebrow{font-size:10px;letter-spacing:.14em;color:var(--muted);font-weight:700}
@@ -1009,7 +1013,10 @@ button,input,select,textarea{font-family:inherit}
 .tfc{display:flex;flex-direction:column;align-items:center;gap:1px;padding:3px 0;border-radius:5px;background:var(--card);border:1px solid var(--line);font-size:9px;color:var(--muted);letter-spacing:.05em}
 .tfc b{font-size:12px;line-height:1}.tfc.u{border-color:rgb(31 201 139 / .35);background:var(--up-soft)}.tfc.u b{color:var(--up-text)}
 .tfc.d{border-color:rgb(255 90 106 / .35);background:var(--down-soft)}.tfc.d b{color:var(--down-text)}.tfc.n b{color:var(--muted)}
-.tfc.ctx{opacity:.75}
+.tfc.ctx{opacity:.45;border-style:dashed}
+.swl{margin:8px 0 2px;display:grid;gap:3px;font-size:11.5px}
+.swr{display:grid;grid-template-columns:44px 40px 1fr;gap:2px 6px;align-items:baseline}
+.swr span:last-child{grid-column:3}
 .ctxp{font-size:9.5px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;padding:3px 7px;border-radius:5px;border:1px solid var(--line-2);color:var(--text-2);white-space:nowrap}
 .ctxp.Bullish{color:var(--up-text);border-color:rgb(31 201 139 / .4);background:var(--up-soft)}.ctxp.Bearish{color:var(--down-text);border-color:rgb(255 90 106 / .4);background:var(--down-soft)}
 .ctxp.Mixed,.ctxp.Suspended,.ctxp.In{color:var(--warn);border-color:rgb(244 181 68 / .4);background:var(--warn-soft)}
@@ -1038,6 +1045,8 @@ button,input,select,textarea{font-family:inherit}
 .rail .lb.t{bottom:12px}.rail .lb.b{top:12px}.rail .lb b{display:block;color:var(--text-2);font-weight:600;font-size:10.5px}
 .rail .lb.now b{color:var(--accent-2)}
 .pc .grid4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;font-size:11px}
+.pc .pacts{display:flex;gap:6px;margin-top:10px;flex-wrap:wrap}.pc .pact{flex:1;min-height:40px;font-size:12.5px;min-width:0}
+.pc .pact.arm{background:var(--down);border-color:var(--down);color:#fff}.pc .pact:disabled{opacity:.45}
 .pc .grid4 div{display:flex;flex-direction:column;gap:1px;min-width:0}.pc .grid4 small{color:var(--muted);font-size:9.5px;letter-spacing:.06em;text-transform:uppercase}
 .pc .grid4 b{font-size:12px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .pc .anl{margin-top:8px}
@@ -1063,7 +1072,7 @@ button,input,select,textarea{font-family:inherit}
 .mbt th.ctxh{color:var(--muted);opacity:.8}.mbt td.sym b{display:block}.mbt td.sym small{color:var(--muted)}
 .mbe{display:grid;grid-template-columns:auto 1fr;gap:10px 12px;align-items:start;padding:10px 0;border-bottom:1px solid var(--line)}
 .mbe:last-child{border-bottom:0}.mbe .ic{width:28px;height:28px;border-radius:7px;display:grid;place-items:center;font-size:10px;font-weight:800;background:var(--card-2);border:1px solid var(--line);color:var(--text-2)}
-.mbe .w{display:flex;flex-direction:column;gap:3px;min-width:0}.mbe .w .elig span{white-space:normal}.mbe .ls{font-size:11px;color:var(--muted)}
+.mbe .w{display:flex;flex-direction:column;gap:3px;min-width:0}.mbe .w .elig span,.mbc .elig span{white-space:normal}.mbc .elig{align-items:flex-start}.mbe .ls{font-size:11px;color:var(--muted)}
 .wl{position:relative;height:28px;border-radius:6px;background:var(--card-2);border:1px solid var(--line);margin:4px 0 18px}
 .wl .w{position:absolute;top:3px;bottom:3px;border-radius:4px;background:var(--accent-soft);border:1px solid color-mix(in srgb,var(--accent) 35%,transparent)}
 .wl .nw{position:absolute;top:-4px;bottom:-4px;width:2px;background:var(--accent);box-shadow:0 0 8px var(--accent)}
@@ -1318,6 +1327,111 @@ html body{font-size:13.5px}
 .bt2 .el b{font-weight:650;color:var(--text);white-space:nowrap}.bt2 .el span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
 :root .v10 .hrows .market-card .bt2{justify-content:space-between}
 .bt2 .meter span{white-space:nowrap}.bt2 .pill2{padding:3px 8px;font-size:10.5px}.bt2 .meter .mdots i{width:11px}
+
+/* ══ Nov 4 2026: Analysis page ══ */
+.ansort{display:inline-flex;gap:4px;flex-wrap:wrap}.ansort button{border:1px solid var(--line);background:none;color:var(--text-2);border-radius:999px;padding:3px 10px;font-size:11.5px;font-weight:600}
+.ansort button.on{background:var(--accent-soft);border-color:var(--accent);color:var(--text)}
+.antag{display:inline-block;margin-left:6px;padding:1px 6px;border-radius:6px;font-size:10px;font-weight:700;letter-spacing:.03em;background:var(--up-soft);color:var(--up-text);vertical-align:1px}
+.anfilt{display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end;margin:0 0 12px}
+.anfilt label{display:grid;gap:3px;font-size:10.5px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
+.anfilt select{min-height:34px;padding:5px 28px 5px 10px;border-radius:9px;border:1px solid var(--line-2);background:var(--card);color:var(--text);font:inherit;font-size:13px;text-transform:none;letter-spacing:0;max-width:220px}
+.anfilt select.set{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent-soft)}
+.anfilt .btn{min-height:34px}
+.ancurve{width:100%;height:170px;display:block}.ancurve .z{stroke:var(--line-2);stroke-dasharray:3 4}.ancurve .l{fill:none;stroke-width:2;vector-effect:non-scaling-stroke}
+.antbl tr.anpick{cursor:pointer}.antbl tr.anpick:hover td{background:var(--card-2)}.ancard[data-setup]{cursor:pointer}
+.ankv{display:grid;grid-template-columns:1fr auto;gap:8px 14px;font-size:13px}.ankv span{color:var(--text-2)}.ankv b{font-variant-numeric:tabular-nums;text-align:right}
+.anftog{flex:1 1 100%}.anfilt.folded label{display:none}
+@media (max-width:760px){.anfilt label{flex:1 1 44%}.anfilt select{max-width:none;width:100%;font-size:16px}}
+.anrange{display:flex;gap:8px;align-items:center;margin-bottom:12px;flex-wrap:wrap}.anrange .anbook{margin-left:auto;font-size:12px}
+.anbar{display:grid;grid-template-columns:minmax(90px,150px) 1fr 76px;gap:10px;align-items:center;font-size:12.5px;margin:7px 0}
+.anbar>span:first-child{color:var(--text-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.anbar>span:last-child{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.anbar .tr{height:9px;background:var(--card-2);border-radius:5px;position:relative;overflow:hidden}
+.anbar .tr i{position:absolute;top:0;bottom:0;border-radius:5px}.anbar .tr i.a{left:0;background:var(--accent)}.anbar .tr i.p{background:var(--up)}.anbar .tr i.n{background:var(--down)}
+.anbar .tr.dv::after{content:"";position:absolute;left:50%;top:0;bottom:0;width:1px;background:var(--line-2)}
+.anchip{display:inline-block;padding:2px 8px;border-radius:999px;background:var(--card-2);border:1px solid var(--line);font-size:11px;margin:2px 4px 2px 0;color:var(--text-2);white-space:nowrap}
+.antbl td,.antbl th{padding:8px 10px;font-size:12.5px;text-align:right;white-space:nowrap}.antbl td:first-child,.antbl th:first-child{text-align:left}
+.antbl td.why{text-align:left;white-space:normal;min-width:180px}.antbl tr.neg td:first-child b{color:var(--text-2)}
+.angive{display:grid;grid-template-columns:auto 1fr auto;gap:4px 12px;font-size:12.5px;padding:8px 0;border-bottom:1px solid var(--line)}
+.angive:last-child{border-bottom:0}.angive small{color:var(--muted)}
+.angive[data-tid]{cursor:pointer;min-height:44px;align-items:center;border-radius:8px}.angive[data-tid]:hover,.angive[data-tid]:focus-visible{background:var(--hover,rgba(127,127,127,.08));outline:none}
+.anstale{margin:8px 0;padding:10px 12px;border-radius:10px;border:1px solid var(--line);font-size:12.5px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.anstale.err{border-color:var(--down);color:var(--down)}.anstale .btn{min-height:32px}
+#anSort button:disabled{opacity:.4;cursor:not-allowed}
+.ancard{padding:11px 2px;border-bottom:1px solid var(--line);display:grid;gap:5px}.ancard:last-child{border-bottom:0}
+.ancard .ah{display:flex;align-items:baseline;gap:6px;font-size:13.5px}.ancard .ah .sp{flex:1}.ancard .am{font-size:12px}
+@media (max-width:760px){#anSetups.tbl{border:0;overflow:visible}.antbl .hm{display:none}.anbar{grid-template-columns:96px 1fr 64px}}
+
+/* ══ Nov 4 2026: touch screens up to tablet width (e.g. a foldable's inner screen in Safari) get the phone's bottom bar,
+   with the book picker in it, instead of the book button at the top ══ */
+@media (pointer:coarse) and (min-width:761px) and (max-width:1366px){
+  .tabbar{display:grid;grid-template-columns:repeat(5,1fr);position:fixed;left:50%;transform:translateX(-50%);width:min(640px,calc(100vw - 40px));
+    bottom:calc(12px + env(safe-area-inset-bottom));z-index:30;background:color-mix(in srgb,var(--card) 90%,transparent);
+    backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border:1px solid var(--line);border-radius:20px;padding:6px;box-shadow:0 10px 30px rgb(0 0 0 / .28)}
+  .tabbar button{border:0;background:none;display:grid;justify-items:center;gap:3px;padding:8px 0;font-size:11px;font-weight:600;color:var(--muted);border-radius:14px}
+  .tabbar button svg{width:22px;height:22px}
+  .tabbar.has-book{grid-template-columns:repeat(6,minmax(0,1fr))}
+  .tabbar .tabbook{min-width:0}.tabbar .tabbook .bd{width:22px;height:22px;border-radius:50%;background:var(--book);box-shadow:inset 0 0 0 3px var(--card)}
+  .tabbar .tabbook span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0 2px}
+  .tabbar .tabbook[aria-expanded="true"]{background:var(--accent-soft);color:var(--text)}
+  .tabbar button.on{color:var(--text);background:var(--accent-soft)} .tabbar button.on svg{color:var(--accent-2)}
+  .bookbtn{display:none!important}
+  .bookpane{left:50%!important;transform:translateX(-50%);top:auto!important;bottom:calc(92px + env(safe-area-inset-bottom));width:min(460px,calc(100vw - 40px));
+    max-height:calc(100dvh - 130px - env(safe-area-inset-top))!important;border-radius:20px}
+  .sheet{bottom:calc(92px + env(safe-area-inset-bottom))!important}
+  :root .v10 main,main{padding-bottom:calc(104px + env(safe-area-inset-bottom))!important}
+  .toasts{bottom:calc(104px + env(safe-area-inset-bottom))}
+  .askfab{bottom:calc(100px + env(safe-area-inset-bottom))!important}
+}
+
+/* ══ Nov 4 2026: more themes ══ */
+:root[data-skin="midnight"][data-theme][data-accent]{color-scheme:dark;
+  --bg:#000000;--bg-2:#05050a;--card:#0b0b12;--card-2:#12121c;--line:#1c1c2a;--line-2:#2a2a3d;--text:#f4f4fb;--text-2:#b9b9cf;--muted:#7d7d96;
+  --accent:#a78bfa;--accent-2:#c4b5fd;--accent-soft:rgb(167 139 250 / .14);--up:#34d399;--up-text:#6ee7b7;--up-soft:rgb(52 211 153 / .13);
+  --down:#fb7185;--down-text:#fda4af;--down-soft:rgb(251 113 133 / .13);--warn:#fbbf24;--warn-soft:rgb(251 191 36 / .13);
+  --ghost:#60a5fa;--ghost-soft:rgb(96 165 250 / .13);--radius:14px;--shadow:none;--glow:0 0 0 1px rgb(167 139 250 / .35),0 0 18px rgb(167 139 250 / .25)}
+:root[data-skin="midnight"] body{background:radial-gradient(60% 45% at 85% -10%,rgb(167 139 250 / .12),transparent 70%),var(--bg);background-attachment:fixed}
+:root[data-skin="nord"][data-theme][data-accent]{color-scheme:dark;
+  --bg:#1f232b;--bg-2:#232833;--card:#272d38;--card-2:#2e3542;--line:#363e4c;--line-2:#465062;--text:#eceff4;--text-2:#c8cfdb;--muted:#8f9aac;
+  --accent:#88c0d0;--accent-2:#a7d3df;--accent-soft:rgb(136 192 208 / .14);--up:#a3be8c;--up-text:#b9d0a5;--up-soft:rgb(163 190 140 / .14);
+  --down:#d08770;--down-text:#e0a08c;--down-soft:rgb(208 135 112 / .14);--warn:#ebcb8b;--warn-soft:rgb(235 203 139 / .14);
+  --ghost:#b48ead;--ghost-soft:rgb(180 142 173 / .14);--radius:12px;--shadow:0 6px 20px rgb(0 0 0 / .18);--glow:0 0 0 1px rgb(136 192 208 / .35)}
+:root[data-skin="ocean"][data-theme][data-accent]{color-scheme:dark;
+  --bg:#051419;--bg-2:#071a20;--card:#0a2129;--card-2:#0e2a34;--line:#143642;--line-2:#1f4a58;--text:#e6f6f8;--text-2:#a9cdd3;--muted:#6f9aa2;
+  --accent:#2dd4bf;--accent-2:#5eead4;--accent-soft:rgb(45 212 191 / .13);--up:#4ade80;--up-text:#86efac;--up-soft:rgb(74 222 128 / .12);
+  --down:#f87171;--down-text:#fca5a5;--down-soft:rgb(248 113 113 / .12);--warn:#facc15;--warn-soft:rgb(250 204 21 / .12);
+  --ghost:#38bdf8;--ghost-soft:rgb(56 189 248 / .13);--radius:14px;--shadow:none;--glow:0 0 0 1px rgb(45 212 191 / .35),0 0 16px rgb(45 212 191 / .2)}
+:root[data-skin="ocean"] body{background:radial-gradient(70% 50% at 0% -10%,rgb(45 212 191 / .10),transparent 70%),radial-gradient(50% 40% at 100% 100%,rgb(56 189 248 / .07),transparent 70%),var(--bg);background-attachment:fixed}
+:root[data-skin="rose"][data-theme][data-accent]{color-scheme:dark;
+  --bg:#140d17;--bg-2:#181020;--card:#1f1528;--card-2:#271b33;--line:#33243f;--line-2:#463356;--text:#f8eef6;--text-2:#d2bfd0;--muted:#9a8399;
+  --accent:#f472b6;--accent-2:#f9a8d4;--accent-soft:rgb(244 114 182 / .14);--up:#4ade80;--up-text:#86efac;--up-soft:rgb(74 222 128 / .12);
+  --down:#fb7185;--down-text:#fda4af;--down-soft:rgb(251 113 133 / .13);--warn:#fcd34d;--warn-soft:rgb(252 211 77 / .13);
+  --ghost:#c084fc;--ghost-soft:rgb(192 132 252 / .13);--radius:16px;--shadow:none;--glow:0 0 0 1px rgb(244 114 182 / .35),0 0 18px rgb(244 114 182 / .22)}
+:root[data-skin="rose"] body{background:radial-gradient(60% 45% at 100% 0%,rgb(244 114 182 / .10),transparent 70%),radial-gradient(50% 40% at 0% 100%,rgb(192 132 252 / .08),transparent 70%),var(--bg);background-attachment:fixed}
+:root[data-skin="dune"][data-theme][data-accent]{color-scheme:light;
+  --bg:#f5efe6;--bg-2:#efe7db;--card:#fffcf7;--card-2:#f8f2e9;--line:#e6dccd;--line-2:#d3c5b0;--text:#2a2118;--text-2:#5c4d3d;--muted:#8a7a66;
+  --accent:#c2410c;--accent-2:#a8370a;--accent-soft:rgb(194 65 12 / .09);--up:#15803d;--up-text:#166534;--up-soft:rgb(21 128 61 / .10);
+  --down:#b91c1c;--down-text:#991b1b;--down-soft:rgb(185 28 28 / .09);--warn:#b45309;--warn-soft:rgb(180 83 9 / .10);
+  --ghost:#6d28d9;--ghost-soft:rgb(109 40 217 / .09);--radius:16px;--shadow:0 1px 2px rgb(42 33 24 / .05),0 8px 24px rgb(42 33 24 / .05);--glow:0 0 0 1px rgb(194 65 12 / .3)}
+:root[data-skin="paper"][data-theme][data-accent]{color-scheme:light;
+  --bg:#f6f6f4;--bg-2:#f0f0ed;--card:#ffffff;--card-2:#f7f7f5;--line:#e5e5e1;--line-2:#cfcfc9;--text:#141414;--text-2:#4a4a48;--muted:#7a7a76;
+  --accent:#2563eb;--accent-2:#1d4ed8;--accent-soft:rgb(37 99 235 / .08);--up:#059669;--up-text:#047857;--up-soft:rgb(5 150 105 / .09);
+  --down:#dc2626;--down-text:#b91c1c;--down-soft:rgb(220 38 38 / .08);--warn:#d97706;--warn-soft:rgb(217 119 6 / .10);
+  --ghost:#7c3aed;--ghost-soft:rgb(124 58 237 / .08);--radius:10px;--shadow:0 1px 2px rgb(0 0 0 / .04);--glow:0 0 0 1px rgb(37 99 235 / .25)}
+.sample-midnight{background:linear-gradient(135deg,#000,#12121c)}.sample-midnight i{background:#1c1c2a!important}.sample-midnight b{background:#a78bfa!important;border-color:#c4b5fd!important}.sample-midnight em{background:linear-gradient(160deg,transparent 50%,#34d399 51%,transparent 56%),#0b0b12!important;border-color:#2a2a3d!important}
+.sample-nord{background:linear-gradient(135deg,#1f232b,#2e3542)}.sample-nord i{background:#363e4c!important}.sample-nord b{background:#88c0d0!important;border-color:#a7d3df!important}.sample-nord em{background:linear-gradient(160deg,transparent 50%,#a3be8c 51%,transparent 56%),#272d38!important;border-color:#465062!important}
+.sample-ocean{background:linear-gradient(135deg,#051419,#0e2a34)}.sample-ocean i{background:#143642!important}.sample-ocean b{background:#2dd4bf!important;border-color:#5eead4!important}.sample-ocean em{background:linear-gradient(160deg,transparent 50%,#4ade80 51%,transparent 56%),#0a2129!important;border-color:#1f4a58!important}
+.sample-rose{background:linear-gradient(135deg,#140d17,#271b33)}.sample-rose i{background:#33243f!important}.sample-rose b{background:#f472b6!important;border-color:#f9a8d4!important}.sample-rose em{background:linear-gradient(160deg,transparent 50%,#4ade80 51%,transparent 56%),#1f1528!important;border-color:#463356!important}
+.sample-dune{background:linear-gradient(135deg,#f5efe6,#fffcf7)}.sample-dune i{background:#2a2118!important}.sample-dune b{background:#c2410c!important;border-color:#a8370a!important}.sample-dune em{background:linear-gradient(160deg,transparent 50%,#15803d 51%,transparent 56%),#fffcf7!important;border-color:#d3c5b0!important}
+.sample-paper{background:linear-gradient(135deg,#f6f6f4,#ffffff)}.sample-paper i{background:#141414!important}.sample-paper b{background:#2563eb!important;border-color:#1d4ed8!important}.sample-paper em{background:linear-gradient(160deg,transparent 50%,#059669 51%,transparent 56%),#fff!important;border-color:#cfcfc9!important}
+
+/* Nov 4 2026: on tablets the theme list is taller than the screen and the × / Done scrolled out of reach —
+   header and footer stay pinned, and a tap outside the panel closes it */
+@media (min-width:761px){
+  #appearanceDialog{padding-top:0;padding-bottom:0}
+  #appearanceDialog .appearance-header{position:sticky;top:0;z-index:3;background:var(--card);margin:0 -26px;padding:18px 26px 12px;border-bottom:1px solid var(--line)}
+  #appearanceDialog .appearance-footer{position:sticky;bottom:0;z-index:3;background:var(--card);margin:20px -26px 0;padding:14px 26px 18px}
+  #appearanceDialog .appearance-intro{margin-top:14px}
+}
 </style>
 </head>
 <body>
@@ -1337,6 +1451,7 @@ html body{font-size:13.5px}
   <symbol id="i-flask" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6M10 3v6L4.5 18.5A2 2 0 0 0 6.2 21h11.6a2 2 0 0 0 1.7-2.5L14 9V3"/><path d="M7 15h10"/></symbol>
   <symbol id="i-target" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/></symbol>
   <symbol id="i-bias" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l5-5 4 3 8-8"/><path d="M15 7h5v5"/><path d="M3 21h18"/></symbol>
+  <symbol id="i-ana" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V11M9 20V5M14 20v-6"/><circle cx="18.5" cy="9.5" r="3"/><path d="M20.7 11.7L23 14"/></symbol>
   <symbol id="i-left" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></symbol>
   <symbol id="i-right" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></symbol>
 </svg>
@@ -1348,6 +1463,7 @@ html body{font-size:13.5px}
     <button class="nav on" data-p="home"><svg><use href="#i-home"/></svg>Overview</button>
     <button class="nav" data-p="bias"><svg><use href="#i-bias"/></svg>Market Bias</button>
     <button class="nav" data-p="calendar"><svg><use href="#i-cal"/></svg>Performance</button>
+    <button class="nav" data-p="analysis"><svg><use href="#i-ana"/></svg>Analysis</button>
     <button class="nav" data-p="trades"><svg><use href="#i-list"/></svg>Trades</button>
     <button class="nav" data-p="compare"><svg><use href="#i-cmp"/></svg>Compare</button>
     <div class="nav-label">RESEARCH</div>
@@ -1579,6 +1695,35 @@ html body{font-size:13.5px}
         <div id="tmBody"><div class="empty">Loading…</div></div></div>
     </section>
 
+    <!-- ANALYSIS (Nov 4 2026) -->
+    <section class="page" id="p-analysis">
+      <div class="filters anrange" id="anRange"><button class="fchip" data-day="today">Today</button><label class="fchip anday" title="Pick one day (New York date)">Day <input type="date" id="anDay" aria-label="Report for one day"></label><button class="fchip" data-d="7">7 days</button><button class="fchip on" data-d="30">30 days</button><button class="fchip" data-d="90">90 days</button><button class="fchip" data-d="365">1 year</button><span class="mut anbook" id="anBook"></span></div>
+      <div class="anfilt" id="anFilt"></div>
+      <div id="anStale"></div>
+      <div class="kcards" id="anK"></div>
+      <div class="kcards" id="anP"></div>
+      <div class="grid hrows">
+        <div class="card c12" id="anDayCard" hidden><h3><span id="anDayTitle">Today's trades</span> <span class="mut heading-note">entered this day (New York) · tap a trade to open it</span></h3><div id="anOpen"></div><div class="tbl" id="anTrades"></div></div>
+        <div class="card c12"><h3>Running total <span class="mut heading-note">cumulative R, one step per trade in close order (trade sequence, not a time axis)</span><span class="sp"></span><span class="mut heading-note" id="anCurveNote"></span></h3><div id="anCurve"></div></div>
+        <div class="card c12"><h3>Setups <span class="mut heading-note">what each setup made, and what happened to its signals · tap a row to filter</span><span class="sp"></span><span class="ansort" id="anSort"><button data-s="sum">Total R</button><button data-s="pips">Net pips</button><button data-s="win">Win rate</button><button data-s="payoff">Payoff</button></span></h3><div class="tbl" id="anSetups"><div class="empty">Loading…</div></div></div>
+        <div class="card c12"><h3>Low win rate, positive pips <span class="mut heading-note">setups winning under 45% that still net pips — their winners carry the losers</span></h3><div class="tbl" id="anBig"></div></div>
+        <div class="card c6"><h3>Why signals weren't taken</h3><div id="anRef"></div></div>
+        <div class="card c6"><h3>Gave back +1R <span class="mut heading-note">reached +1R, closed at or below 0</span></h3><div id="anGive"></div></div>
+        <div class="card c6"><h3>By instrument</h3><div class="tbl" id="anSym"></div></div>
+        <div class="card c6"><h3>Long vs short</h3><div class="tbl" id="anSide"></div></div>
+        <div class="card c6"><h3>By session <span class="mut heading-note">Asia 18–03 · London 03–08 · New York 08–18 (NY time)</span></h3><div class="tbl" id="anSess"></div></div>
+        <div class="card c6"><h3>Holding time</h3><div class="tbl" id="anHold"></div></div>
+        <div class="card c6"><h3>By hour <span class="mut heading-note">entry time, New York · avg R</span></h3><div id="anHour"></div></div>
+        <div class="card c6"><h3>By weekday <span class="mut heading-note">avg R</span></h3><div id="anDow"></div></div>
+        <div class="card c6"><h3>Result distribution <span class="mut heading-note">trades per result band</span></h3><div id="anDist"></div></div>
+        <div class="card c6"><h3>How much of the move was kept <span class="mut heading-note">best price reached vs result · trades with a recorded best move</span></h3><div id="anExc"></div></div>
+        <div class="card c6"><h3>Timeframe</h3><div class="tbl" id="anTf"></div></div>
+        <div class="card c6"><h3>Exit profile <span class="mut heading-note">standard · scalp · trend (first target 2R)</span></h3><div class="tbl" id="anProf"></div></div>
+        <div class="card c6"><h3>How trades ended</h3><div class="tbl" id="anExit"></div></div>
+        <div class="card c6"><h3>Bias rule <span class="mut heading-note">with, against, or rule off</span></h3><div class="tbl" id="anBias"></div></div>
+      </div>
+    </section>
+
     <!-- NEWS -->
     <section class="page" id="p-news">
       <div class="grid">
@@ -1628,6 +1773,7 @@ html body{font-size:13.5px}
 
 <div class="sheet" id="moreSheet">
   <button data-p="bias"><svg><use href="#i-bias"/></svg>Market Bias</button>
+  <button data-p="analysis"><svg><use href="#i-ana"/></svg>Analysis</button>
   <button data-p="playbook"><svg><use href="#i-target"/></svg>Playbook</button>
   <button data-p="strategies"><svg><use href="#i-brain"/></svg>Strategies</button>
   <button data-p="backtests"><svg><use href="#i-flask"/></svg>Backtests</button>
@@ -1638,7 +1784,7 @@ html body{font-size:13.5px}
   <button id="moreInstall"><svg><use href="#i-home"/></svg>Add to Home Screen</button>
   <button id="moreAppearance"><svg><use href="#i-sun"/></svg>Appearance</button>
   <a href="logout"><svg><use href="#i-left"/></svg>Log out</a>
-  <small class="mut" id="uiBuild" style="padding:6px 12px;font-size:11px">UI build 2026-10-30.1</small>
+  <small class="mut" id="uiBuild" style="padding:6px 12px;font-size:11px">UI build 2026-11-07.1</small>
 </div>
 <div class="bookpane" id="bookPane" role="listbox" aria-label="Books"></div>
 <div class="scrim" id="scrim"></div>
@@ -2208,7 +2354,7 @@ function renderAgents(s){
 
 /* ── compare (live vs shadow) ── */
 const MODE_NAMES = {hourly_pick:"hourly pick", setup_first:"setup-first", playbook:"playbook",
-  playbook_regime:"playbook + chop filter", playbook_allhours:"playbook, all hours", playbook_nobias:"playbook, no bias rule", h1_vol_trend:"gold H1 trend", ema21_rsi55:"EMA21 + RSI 55", gold_breakout:"gold breakout"};
+  playbook_regime:"playbook + chop filter", playbook_allhours:"playbook, all hours", playbook_nobias:"playbook, no bias rule", playbook_regime_nobias:"playbook + chop filter, no bias, all hours", playbook_nobias_allhours:"Playbook + no bias, all hours", h1_vol_trend:"gold H1 trend", ema21_rsi55:"EMA21 + RSI 55", gold_breakout:"gold breakout"};
 const modeName = m => MODE_NAMES[m] || String(m || "").replace(/_/g, " ");
 const ModeName = m => { const x = modeName(m); return x.charAt(0).toUpperCase() + x.slice(1); };
 let cmpRange = "week", CMP = null, cmpVs = null;
@@ -2226,10 +2372,10 @@ async function loadCompare(){
 }
 /* Oct 30 2026: every book × every instrument in one table (rows = books, columns = instruments + total) */
 let SYM_UNIT = (() => { try{ return localStorage.getItem("fx.symUnit") || "r"; }catch(e){ return "r"; } })();
-const SYM_SHORT = {XAUUSD:"Gold", NDQ:"NDQ", US30:"US30"};
+const SYM_SHORT = {XAUUSD:"Gold", NDQ:"NDQ", US30:"US30", US2000:"RUT"};
 function instrumentTable(LG){
   if(!LG.length || !LG.some(r => r.symbols)) return "";
-  const order = ["XAUUSD", "NDQ", "US30"];
+  const order = ["XAUUSD", "NDQ", "US30", "US2000"];
   const syms = [...new Set(LG.flatMap(r => Object.keys(r.symbols || {})))].sort((a, b) => ((order.indexOf(a) + 1) || 99) - ((order.indexOf(b) + 1) || 99) || a.localeCompare(b));
   const cols = syms.length ? syms : order;
   const tot = {}; cols.forEach(k => tot[k] = {trades:0, wins:0, sum_r:0, pnl:0});
@@ -2431,7 +2577,7 @@ function ruleText(inst, pol){
     + (r.min_p ? ` and an estimated win probability ≥ <b>${Math.round(r.min_p*100)}%</b>` : ` (any win rate: what counts is that winners outweigh losers)`)
     + `, at least <b>${r.min_n || pol.min_n}</b> trades and a profit in both halves of the last ${pol.window_days} days.`
     + (r.k_p ? ` Estimates are shrunk harder here (${r.k_p} pseudo-trades), because good-looking records regress.` : "")
-    + (pol.index_group && pol.index_group.includes(inst.sym) ? ` One index position at a time across NDQ/US30.` : "");
+    + (pol.index_group && pol.index_group.includes(inst.sym) ? ` One index position at a time across NDQ/US30/US2000.` : "");
 }
 function wfCurve(trades){
   const by = {}; let c = 0;
@@ -2445,7 +2591,7 @@ function renderResearch(){
     el.innerHTML = `<div class="card"><div class="empty">No research yet. On the server: <code>docker compose exec fxagents python run_research.py</code> (≈5 minutes), or wait for the weekly refresh after the history cache updates.</div></div>`;
     return;
   }
-  const ORD = ["XAUUSD","NDQ","US30","SPX"], ks = Object.keys(RS.instruments);
+  const ORD = ["XAUUSD","NDQ","US30","US2000","SPX"], ks = Object.keys(RS.instruments);
   const syms = ["ALL", ...ORD.filter(x => ks.includes(x)), ...ks.filter(x => !ORD.includes(x))];
   if(!syms.includes(pbv.sym)) pbv.sym = syms[1] || "ALL";
   $("#pbSym").innerHTML = syms.map(x => `<button class="fchip ${pbv.sym===x?"on":""}" data-v="${x}">${x==="ALL"?"All":x}</button>`).join("");
@@ -2773,7 +2919,7 @@ function freshness(){
   $("#connection").textContent=fresh?"Connected · "+age+"s ago":age===null?"Connecting…":"Reconnecting · "+age+"s ago";
   $("#connectionBanner").hidden=fresh;
   $("#connectionBanner").textContent=age===null?"Waiting for the first account snapshot. Trading controls are unavailable until connected.":"Updates interrupted. Values shown are the last received snapshot; trading status may have changed. Reconnecting automatically.";
-  $("#pause").disabled=!fresh||!S||controlPending||BOOK!=="live";
+  $("#pause").disabled=!fresh||!S||controlPending;                     // paper books too (Nov 4 2026)
   $("#flatten").disabled=!fresh||!S||controlPending||BOOK!=="live";
   $("#confirmFlatten").disabled=!fresh||!S||controlPending||BOOK!=="live";
   if(!fresh){$("#status").className="chip";$("#status").textContent="Status unverified";}
@@ -2824,10 +2970,10 @@ function toast(msg){
 setInterval(()=>{ $$("[data-count]").forEach(el => el.textContent = countdown(el.dataset.count)); }, 1000);
 
 async function control(a){
-  if(!S || BOOK!=="live" || !connected || Date.now()-LAST_RECEIVED>=15000 || controlPending) return;
+  if(!S || (BOOK!=="live" && a==="flatten") || !connected || Date.now()-LAST_RECEIVED>=15000 || controlPending) return;
   controlPending=true;freshness();
   try{
-    const r = await fetch("api/control/"+a,{method:"POST",credentials:"same-origin",signal:AbortSignal.timeout(10000)});
+    const r = await fetch(q("api/control/"+a),{method:"POST",credentials:"same-origin",signal:AbortSignal.timeout(10000)});
     if(!r.ok) throw new Error(r.status===401||r.status===403?"Not authorized. Sign in with the dashboard token.":`Control failed (${r.status}).`);
     toast(a==="flatten"?"Flatten request accepted. Check positions for execution updates.":a==="pause"?"Pause request accepted.":"Resume request accepted.");
     // Do not mark any position closed until the server reports the result.
@@ -2854,11 +3000,11 @@ function connect(){
 }
 let BOOKS = [];
 // every book keeps one colour wherever it appears (switcher, account card edge, paper-book note)
-const BOOK_COLORS = {live:"#5b96ff", playbook:"#a593f5", playbook_regime:"#e48cc4", playbook_allhours:"#6fb8f0", playbook_nobias:"#f08a7a", h1_vol_trend:"#45c2c6",
+const BOOK_COLORS = {live:"#5b96ff", playbook:"#a593f5", playbook_regime:"#e48cc4", playbook_allhours:"#6fb8f0", playbook_nobias:"#f08a7a", playbook_regime_nobias:"#d6a35c", playbook_nobias_allhours:"#d6a35c", h1_vol_trend:"#45c2c6",
   ema21_rsi55:"#e9a15b", gold_breakout:"#f0c94a", setup_first:"#8fc46b", hourly_pick:"#d7c45a"};
 const BOOK_SPARE = ["#8fc46b", "#d7c45a", "#6fb8f0", "#f08a7a"];
-const BOOK_ABOUT = {live:"practice account · real orders", playbook:"weekly picked cells", playbook_regime:"playbook, chop/trend filter", playbook_allhours:"playbook, entries 20:00 → 15:50", playbook_nobias:"playbook, bias rule off",
-  h1_vol_trend:"gold, hourly trend", ema21_rsi55:"gold + US30, 15m trend", gold_breakout:"gold, overnight-range breakout", setup_first:"best setup first", hourly_pick:"hourly strategy pick"};
+const BOOK_ABOUT = {live:"practice account · real orders", playbook:"weekly picked cells", playbook_regime:"playbook, chop/trend filter", playbook_allhours:"playbook, entries 20:00 → 15:50", playbook_nobias:"playbook, bias rule off", playbook_regime_nobias:"chop filter, bias rule off, entries 20:00 → 15:50", playbook_nobias_allhours:"bias rule off, entries 20:00 → 15:50",
+  h1_vol_trend:"gold, hourly trend", ema21_rsi55:"gold, 15m trend", gold_breakout:"gold, overnight-range breakout", setup_first:"best setup first", hourly_pick:"hourly strategy pick"};
 const bookColor = b => b === "live" ? getComputedStyle(document.documentElement).getPropertyValue("--accent").trim() : BOOK_COLORS[b] || BOOK_SPARE[Math.abs([...String(b)].reduce((a,c)=>a+c.charCodeAt(0),0)) % BOOK_SPARE.length];
 const bookLabel = b => b === "live" ? ({sim:"Simulation",paper:"Practice",live:"Live account"}[S?.mode]||"Account") : (BOOKS.length > 1 ? ModeName(b) : "Shadow");
 function paintBook(){
@@ -2870,7 +3016,7 @@ function paintBook(){
   const tb = $("#tabBookName"); if(tb) tb.textContent = BOOK === "live" ? (BOOKS.length ? "Live" : "Book") : shortBook(BOOK);
 }
 /* a short label for the bottom-bar book tab (≈ 8 characters) */
-const SHORT_BOOK = {playbook:"Playbook", playbook_regime:"Chop", playbook_allhours:"All hrs", playbook_nobias:"No bias",
+const SHORT_BOOK = {playbook:"Playbook", playbook_regime:"Chop", playbook_allhours:"All hrs", playbook_nobias:"No bias", playbook_regime_nobias:"Chop·no bias", playbook_nobias_allhours:"No bias·all hrs",
   h1_vol_trend:"Gold H1", ema21_rsi55:"EMA21", gold_breakout:"Gold BO", daily_rsi2_adx2:"RSI2", c10_afternoon:"C10", setup_first:"Setup 1st"};
 const shortBook = b => SHORT_BOOK[b] || modeName(b).slice(0, 9);
 function bookButtons(books){
@@ -2896,7 +3042,7 @@ async function openBooks(){
     pane.querySelectorAll(".bi").forEach(x => x.onclick = () => { closeBooks(); setBook(x.dataset.b); });
   };
   draw();
-  if(!matchMedia("(max-width:760px)").matches){
+  if(!matchMedia("(max-width:760px), (pointer:coarse) and (max-width:1366px)").matches){   // bottom bar on phones and touch tablets
     const r = btn.getBoundingClientRect();
     pane.style.top = (r.bottom + 8) + "px"; pane.style.left = Math.max(10, Math.min(r.right - 380, innerWidth - 390)) + "px";
     pane.style.maxHeight = Math.max(240, innerHeight - r.bottom - 20) + "px";
@@ -3532,6 +3678,12 @@ for(const d of [$("#appearanceDialog"), $("#askDialog"), $("#recapDialog")]){
     if(history.state && history.state.dlg === d.id) history.back();
   });
   d.querySelectorAll("[data-dlgback]").forEach(b => b.onclick = () => d.close());
+  d.addEventListener("click", e => {          // a tap on the backdrop (outside the panel) closes it (Nov 4 2026)
+    if(e.target !== d) return;
+    const r = d.getBoundingClientRect();
+    if(e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) d.close();
+  });
+  d.addEventListener("keydown", e => { if(e.key === "Escape") d.close(); });
 }
 document.addEventListener("keydown", e => { if(e.key === "Escape"){ const d = [...$$("dialog.sheetdlg[open]")].pop(); if(d){ e.preventDefault(); d.close(); } } });
 window.addEventListener("popstate", () => { for(const d of $$("dialog[open]")) if(["appearanceDialog","askDialog","recapDialog"].includes(d.id)) d.close(); });
@@ -4683,9 +4835,9 @@ function btHist(H){
 }
 
 /* ══ v10 (Oct 22 2026): Terminal theme · Market Bias page · open-position rail · dense overview ═══════════════════ */
-const INAME = {XAUUSD:"Gold", NDQ:"Nasdaq 100", US30:"Dow 30", SPX500:"S&P 500", BTCUSD:"Bitcoin", ETHUSD:"Ether",
+const INAME = {XAUUSD:"Gold", NDQ:"Nasdaq 100", US30:"Dow 30", US2000:"Russell 2000", SPX500:"S&P 500", BTCUSD:"Bitcoin", ETHUSD:"Ether",
   EURUSD:"Euro / Dollar", GBPUSD:"Pound / Dollar", USDJPY:"Dollar / Yen", AUDUSD:"Aussie / Dollar", USDCAD:"Dollar / CAD", XAGUSD:"Silver"};
-const ICODE = {XAUUSD:"AU", NDQ:"NQ", US30:"DJ", SPX500:"SP", BTCUSD:"BT", ETHUSD:"ET", XAGUSD:"AG"};
+const ICODE = {XAUUSD:"AU", NDQ:"NQ", US30:"DJ", US2000:"RT", SPX500:"SP", BTCUSD:"BT", ETHUSD:"ET", XAGUSD:"AG"};
 const icode = s => ICODE[s] || String(s).slice(0, 2);
 const iname = s => INAME[s] || s;
 let BG = null, BG_AT = 0;
@@ -4726,6 +4878,18 @@ const arrowOf = v => v == null ? `<b class="mut">·</b>` : v > 0 ? `<b>↗</b>` 
 const tfCls = v => v == null ? "n" : v > 0 ? "u" : v < 0 ? "d" : "n";
 const tfWord = v => v == null ? "—" : v > 0 ? "Bullish" : v < 0 ? "Bearish" : "Neutral";
 function ctxOf(row){ const c = row.context; return c === "In Doubt" ? "In" : c; }
+/* Nov 12 2026 (Sam): where each counted timeframe last switched, and the level that would switch it back —
+   so the bias can be checked against TradingView. Times are New York, at the close of the candle that broke. */
+function swingHTML(r){
+  const L = r.levels; if(!L) return "";
+  const lab = {d: "Daily", h4: "4H", h1: "1H"};
+  const when = t => { if(!t) return "—"; const d = new Date(t); return `${md(t)} ${hm(t)}`; };
+  return `<div class="swl">${["h1", "h4", "d"].map(k => { const x = L[k]; if(!x) return "";
+    const up = x.state > 0, dn = x.state < 0, back = up ? x.flips_down_below : dn ? x.flips_up_above : null;
+    return `<div class="swr"><b>${lab[k]}</b><span class="${up ? "pos" : dn ? "neg" : "mut"}">${up ? "up" : dn ? "down" : "none"}</span>
+      <span class="mut">${x.last_flip_bar ? `since ${when(x.last_flip_bar)}${x.last_flip_level != null ? ` (${up ? "closed above" : "closed below"} ${fpx(x.last_flip_level)})` : ""}` : "no switch in history"}</span>
+      <span class="mut">${back != null ? `${up ? "turns down below" : "turns up above"} <b class="num">${fpx(back)}</b>` : ""}</span></div>`; }).join("")}</div>`;
+}
 function eligHTML(e){ if(!e) return ""; return `<div class="elig ${esc(e.state)}"><i></i><b>${esc(e.label)}</b><span>${esc(e.why || "")}</span></div>`; }
 function chg(p){ return p == null ? "" : `<span class="${cls(p)}">${p > 0 ? "+" : ""}${fmt(p, 2)}%</span>`; }
 
@@ -4793,6 +4957,11 @@ positions = function(s){
         <div><small>Risk</small><b>${p.stop_pips != null ? fmt(p.stop_pips, 0) + " pts" : fpx(risk)}${p.risk_mult < 1 ? ` · ×${p.risk_mult}` : ""}</b></div>
         <div><small>Jev</small><b>${p.jev_quality != null ? fmt(p.jev_quality, 2) + " / " + fmt(p.jev_confidence, 2) : "—"}</b></div>
       </div>
+      <div class="pacts" role="group" aria-label="Manage this trade by hand">
+        <button class="btn pact" type="button" data-act="close" data-pid="${esc(p.id)}">Close</button>
+        <button class="btn pact" type="button" data-act="breakeven" data-pid="${esc(p.id)}"${rNow <= 0.1 ? " disabled title=\"Only once the trade is in profit\"" : ""}>Break-even</button>
+        <button class="btn pact" type="button" data-act="partial" data-pid="${esc(p.id)}">Close half</button>
+      </div>
       ${p.analyst && p.analyst.verdict ? `<div class="anl v-${esc(p.analyst.verdict)}" title="Shadow analyst — advice only, it never touches the trade"><b>Analyst: ${esc(ANL_V[p.analyst.verdict] || p.analyst.verdict)}</b>${(p.analyst.checks || []).length ? " · " + (p.analyst.checks || []).map(c => esc(ANL_C[c] || c)).join(" · ") : " · trade on track"}</div>` : ""}
     </div>`;
   }).join("");
@@ -4801,7 +4970,33 @@ positions = function(s){
     c.onclick = e => { if(e.target.closest("button,a,.slide")) return; openTrade(posTrade(p));
       const k = $$("#drawer .kpi .v")[1]; if(k){ k.textContent = sR(p.r_now) + " now"; k.className = "v num " + cls(p.r_now); } }; });
   SEEN10 = new Set(s.positions.map(p => p.id));
+  $$("#positions .pact").forEach(b => b.onclick = e => { e.stopPropagation(); manualAct(b); });
 };
+
+/* by-hand trade actions (Nov 9 2026): Close / Break-even / Close half on one open trade, for the account or the paper
+   book in view. A first tap arms the button, a second within 4 s sends it; the server answers with what happened. */
+const PACT_ASK = {close: "Tap again to close", breakeven: "Tap again: stop to entry", partial: "Tap again: close half"};
+let PACT_BUSY = false;
+async function manualAct(b){
+  if(PACT_BUSY) return;
+  if(!b.classList.contains("arm")){
+    $$("#positions .pact.arm").forEach(x => { x.classList.remove("arm"); x.textContent = x.dataset.lbl; });
+    b.dataset.lbl = b.textContent; b.classList.add("arm"); b.textContent = PACT_ASK[b.dataset.act];
+    setTimeout(() => { if(b.isConnected && b.classList.contains("arm")){ b.classList.remove("arm"); b.textContent = b.dataset.lbl; } }, 4000);
+    return;
+  }
+  PACT_BUSY = true; b.disabled = true; b.textContent = "Sending…";
+  try{
+    const body = {action: b.dataset.act}; if(b.dataset.act === "partial") body.frac = 0.5;
+    const r = await fetch(q("api/positions/" + encodeURIComponent(b.dataset.pid) + "/manual"), {method: "POST", credentials: "same-origin",
+      headers: {"Content-Type": "application/json"}, body: JSON.stringify(body), signal: AbortSignal.timeout(15000)});
+    if(!r.ok) throw new Error(r.status === 401 || r.status === 403 ? "Not authorized. Sign in with the dashboard token." : `Request failed (${r.status}).`);
+    const res = await r.json();
+    toast((res.ok ? "Done: " : "Not done: ") + (res.msg || ""));
+    const st = await fetch(q("api/state"), {credentials: "same-origin"}); if(st.ok) receive(await st.json());
+  }catch(e){ toast(e.name === "TimeoutError" ? "No answer yet. Check the position before retrying." : e.message); }
+  finally{ PACT_BUSY = false; }
+}
 
 /* the Market Bias page */
 function renderBiasPage(){
@@ -4811,13 +5006,15 @@ function renderBiasPage(){
   $("#mbMin").textContent = fmt(BG.min_align, 2);
   $("#mbCards").innerHTML = rows.map(r => {
     const c = r.cells || {}, pos = r.score == null ? null : Math.round((r.score + 1) / 2 * 100);
-    const n = r.known || 0, agree = r.up >= r.down ? `${r.up} of ${n} bullish` : `${r.down} of ${n} bearish`;
+    const cnt = ["d", "h4", "h1"].map(k => c[k]).filter(v => v != null), cu = cnt.filter(v => v > 0).length, cd = cnt.filter(v => v < 0).length;
+    const n = cnt.length, agree = cu >= cd ? `${cu} of ${n} counted bullish` : `${cd} of ${n} counted bearish`;
     return `<div class="card mbc" data-sym="${esc(r.symbol)}" role="button" tabindex="0">
       <div class="h"><span class="ic">${esc(icode(r.symbol))}</span><div class="nm"><b>${esc(iname(r.symbol))}</b><small>${esc(r.symbol)}</small></div><span class="ctxp ${ctxOf(r)}">${esc(r.context)}</span></div>
       <div class="px"><b class="num">${fpx(r.price)}</b>${chg(r.change_pct)}<span class="mut" style="font-weight:500">since 17:00</span></div>
       <div class="tfr">${tfs.map(t => `<div class="tfc ${tfCls(c[t.key])}${t.key.startsWith("m") ? " ctx" : ""}" title="${t.label}: ${tfWord(c[t.key])}">${t.label}${arrowOf(c[t.key])}</div>`).join("")}</div>
       ${pos == null ? "" : `<div class="gbar" title="bias score ${fmt(r.score, 2)}"><em style="left:${(1 - BG.min_align) / 2 * 100}%"></em><em style="left:${(1 + BG.min_align) / 2 * 100}%"></em><i style="left:calc(${pos}% - 1px)"></i></div>`}
-      <div class="ft"><span>${n ? agree : "warming up"}</span><span>score <b class="num ${cls(r.score)}">${r.score == null ? "—" : (r.score > 0 ? "+" : "") + fmt(r.score, 2)}</b></span></div>
+      <div class="ft"><span>${n ? agree : "warming up"}</span><span>score <b class="num ${cls(r.score)}" title="Daily 40% + 4H 35% + 1H 25%. 15m and 5m are shown for context only.">${r.score == null ? "—" : (r.score > 0 ? "+" : "") + fmt(r.score, 2)}</b> <span class="mut" style="font-size:10.5px">D·4H·1H</span></span></div>
+      ${swingHTML(r)}
       ${eligHTML(r.eligibility)}
     </div>`;
   }).join("") || `<div class="card"><div class="empty">No instruments.</div></div>`;
@@ -5223,6 +5420,229 @@ bias = function(s){
   $$("#bias .bt2").forEach(x => { x.onclick = () => openInstrument(x.dataset.sym); x.onkeydown = ev => { if(ev.key === "Enter") openInstrument(x.dataset.sym); }; });
 };
 if(S && page === "home") bias(S);
+
+/* ══ Nov 4 2026: Analysis page — one place for what used to take a diagnostic run ══ */
+titles.analysis = "Analysis";
+pageDescriptions.analysis = "Which setups make money, why signals weren't taken, when and how trades end — for the selected book.";
+shortTitles.analysis = "Analysis";
+MORE.push("analysis");
+const AN = {days: 30, data: null, day: null};
+try{ const d = +localStorage.getItem("fx-an-days"); if([7,30,90,365].includes(d)) AN.days = d; }catch(e){}
+try{ if(localStorage.getItem("fx-an-day") === "today") AN.day = "today"; }catch(e){}
+/* Nov 9 2026 (Sam): the day report — Today, or any one day, under the same filters as every other range */
+function anRangeMark(){
+  $$("#anRange button.fchip").forEach(x => x.classList.toggle("on", AN.day ? x.dataset.day === AN.day : +x.dataset.d === AN.days));
+  const lab = $("#anRange .anday"); lab.classList.toggle("on", !!AN.day && AN.day !== "today");
+  if(AN.day && AN.day !== "today") $("#anDay").value = AN.day; else $("#anDay").value = "";
+}
+$$("#anRange button.fchip").forEach(b => b.onclick = () => {
+  if(b.dataset.day){ AN.day = b.dataset.day; } else { AN.day = null; AN.days = +b.dataset.d; try{ localStorage.setItem("fx-an-days", AN.days); }catch(e){} }
+  try{ localStorage.setItem("fx-an-day", AN.day === "today" ? "today" : ""); }catch(e){}
+  anRangeMark(); loadAnalysis(); });
+$("#anDay").onchange = () => { const v = $("#anDay").value; if(!v) return; AN.day = v; try{ localStorage.setItem("fx-an-day", ""); }catch(e){} anRangeMark(); loadAnalysis(); };
+anRangeMark();
+AN.f = {};
+try{ AN.f = JSON.parse(localStorage.getItem("fx-an-f") || "{}") || {}; }catch(e){}
+const AN_FIELDS = [["symbol","Instrument"],["setup","Setup"],["side","Direction"],["tf","Timeframe"],["profile","Exit profile"],["session","Session"],["bias","Bias"]];
+function anSetFilter(patch){
+  AN.f = {...AN.f, ...patch}; Object.keys(AN.f).forEach(k => { if(!AN.f[k]) delete AN.f[k]; });
+  try{ localStorage.setItem("fx-an-f", JSON.stringify(AN.f)); }catch(e){}
+  loadAnalysis();
+}
+function anFilters(opts){
+  const lab = (k, v) => k === "symbol" ? iname(v) : k === "side" ? (v === "LONG" ? "Long" : v === "SHORT" ? "Short" : v) : k === "bias" ? anMode(v) : v;
+  const n = Object.keys(AN.f).length;
+  const phone = matchMedia("(max-width:760px)").matches;
+  $("#anFilt").classList.toggle("folded", phone && !AN.open);
+  $("#anFilt").innerHTML = (phone ? `<button class="btn anftog" id="anTog" type="button">${AN.open ? "Hide filters" : "Filters"}${n ? ": " + esc(Object.entries(AN.f).map(([k, v]) => lab(k, v)).join(" · ")) : ""}</button>` : "") + AN_FIELDS.map(([k, name]) => { const list = [...new Set([...(opts[k] || []), ...(AN.f[k] ? [AN.f[k]] : [])])];
+      return `<label>${name}<select data-k="${k}" class="${AN.f[k] ? "set" : ""}"><option value="">All</option>${list.map(v => `<option value="${esc(v)}" ${AN.f[k] === v ? "selected" : ""}>${esc(lab(k, v))}</option>`).join("")}</select></label>`; }).join("")
+    + (n ? `<button class="btn" id="anClear" type="button">Clear ${n} filter${n > 1 ? "s" : ""}</button>` : "");
+  $$("#anFilt select").forEach(x => x.onchange = () => anSetFilter({[x.dataset.k]: x.value}));
+  if($("#anTog")) $("#anTog").onclick = () => { AN.open = !AN.open; anFilters(opts); };
+  if(n) $("#anClear").onclick = () => { AN.f = {}; anSetFilter({}); };
+}
+/* Nov 7 2026 (Astra review): only the newest request may render, and the scope label, numbers and snapshot time are
+   committed together. While loading or after a failure, the figures on screen are marked as the previous snapshot. */
+AN.seq = 0;
+const anBookName = b => b === "live" ? "Practice account" : bookName(b);
+const anRangeTxt = (d, day) => day === "today" ? "today" : day ? "day " + day : d >= 365 ? "last year" : `last ${d} days`;
+async function loadAnalysis(){
+  const id = ++AN.seq, want = {book: BOOK, days: AN.days, day: AN.day, f: {...AN.f}};
+  const qs = Object.entries(want.f).map(([k, v]) => `&${k}=${encodeURIComponent(v)}`).join("");
+  if(AN.shown) $("#anStale").innerHTML = `<div class="anstale mut">Loading ${esc(anBookName(want.book))} · ${anRangeTxt(want.days, want.day)}… the figures below are still ${esc(anBookName(AN.shown.book))} · ${anRangeTxt(AN.shown.days, AN.shown.day)} as of ${hm(AN.shown.at)}.</div>`;
+  try{
+    const data = await api(q("api/analysis?days=" + want.days + (want.day ? "&day=" + encodeURIComponent(want.day) : "") + qs));
+    if(id !== AN.seq) return;                                       // a newer request was started: drop this one
+    AN.data = data; AN.shown = {...want, at: new Date().toISOString()};
+    $("#anBook").textContent = want.day ? `${anBookName(want.book)} · trades entered ${want.day === "today" ? "today (" + data.day + ")" : "on " + data.day} · as of ${hm(AN.shown.at)}`
+      : `${anBookName(want.book)} · trades entered in the ${anRangeTxt(want.days)} · as of ${hm(AN.shown.at)}`;
+    $("#anStale").innerHTML = "";
+    anFilters(data.options || {}); renderAnalysis();
+  }catch(e){
+    if(id !== AN.seq) return;
+    $("#anStale").innerHTML = `<div class="anstale err">Couldn't load ${esc(anBookName(want.book))} (${esc(e.message)}).`
+      + (AN.shown ? ` The figures below are ${esc(anBookName(AN.shown.book))} as of ${hm(AN.shown.at)}.` : " Nothing is shown yet.")
+      + ` <button class="btn" id="anRetry" type="button">Retry</button></div>`;
+    $("#anRetry").onclick = loadAnalysis;
+  }
+}
+const anBar = (label, w, right, kind = "a") => `<div class="anbar"><span title="${esc(label)}">${esc(label)}</span><div class="tr"><i class="${kind}" style="width:${Math.max(0, Math.min(100, w))}%"></i></div><span>${right}</span></div>`;
+const anDiv = (label, v, right, max = 1) => { const w = v == null ? 0 : Math.min(1, Math.abs(v) / max) * 50;
+  return `<div class="anbar"><span>${esc(label)}</span><div class="tr dv">${v == null ? "" : `<i class="${v >= 0 ? "p" : "n"}" style="${v >= 0 ? "left:50%" : "right:50%"};width:${w}%"></i>`}</div><span class="${cls(v)}">${right}</span></div>`; };
+const anPct = x => x == null ? "—" : Math.round(x * 100) + "%";
+const anMode = m => m === "—" ? "not recorded" : m.startsWith("ignored:") ? "rule off · would be " + m.slice(8) : m;
+const pp = x => x == null ? "—" : (x > 0 ? "+" : x < 0 ? "−" : "") + fmt(Math.abs(x), Math.abs(x) >= 100 ? 0 : 1);
+const AN_SORT = {key: "sum"};
+try{ const k = localStorage.getItem("fx-an-sort"); if(["sum","pips","win","payoff"].includes(k)) AN_SORT.key = k; }catch(e){}
+function anSmall(rows, key, label, pips = AN.onePip){
+  if(!rows || !rows.length) return `<div class="empty">No trades in this range.</div>`;
+  return `<table class="antbl"><tr><th>${label}</th><th>Trades</th><th>Win</th><th>Avg R</th><th>Total R</th>${pips ? `<th>Net pips</th><th class="hm">Avg win / loss</th>` : ""}</tr>` +
+    rows.map(r => `<tr><td>${esc(key(r))}</td><td>${r.n}</td><td>${anPct(r.win)}</td><td class="${cls(r.avg)}">${sR(r.avg)}</td><td class="${cls(r.sum)}"><b>${sR(r.sum, 1)}</b></td>${pips ? `<td class="${cls(r.pips)}"><b>${pp(r.pips)}</b></td><td class="hm"><span class="up">${pp(r.win_pips)}</span> / <span class="down">${pp(r.loss_pips)}</span></td>` : ""}</tr>`).join("") + `</table>`;
+}
+function anSigScope(d){
+  const un = ((d.signal_scope || {}).unapplied || []).map(k => (AN_FIELDS.find(f => f[0] === k) || [k, k])[1].toLowerCase());
+  return un.length ? `signals: all ${un.join(", ")} states (not recorded on signals)` : "";
+}
+function anDayReport(d){
+  const card = $("#anDayCard"); card.hidden = !d.day; if(!d.day) return;
+  $("#anDayTitle").textContent = (AN.shown && AN.shown.day === "today" ? "Today's trades" : "Trades on " + d.day);
+  const op = d.open || [];
+  $("#anOpen").innerHTML = op.length ? `<div class="mut" style="margin:2px 0 6px">Still open (${op.length})</div><table class="antbl"><tr><th>Opened</th><th>Instrument</th><th>Setup</th><th>Now</th><th class="hm">Unrealized</th></tr>` +
+    op.map(p => `<tr data-oid="${esc(p.id)}"><td>${hm(p.opened)}</td><td>${esc(iname(p.symbol))} <span class="mut">${p.side === "LONG" ? "long" : "short"}</span></td><td>${esc(p.setup)} <span class="mut">${esc(p.tf)}</span></td><td class="${cls(p.r_now)}"><b>${sR(p.r_now)}</b></td><td class="hm ${cls(p.unrealized)}">${smoney(p.unrealized)}</td></tr>`).join("") + `</table>` : "";
+  const tr = d.trades || [];
+  if(tr.length && matchMedia("(max-width:760px)").matches){        // phone: one line per trade, result on the right
+    $("#anTrades").innerHTML = (op.length ? `<div class="mut" style="margin:10px 0 6px">Closed (${tr.length})</div>` : "") +
+      tr.map(t => `<div class="ancard" role="button" tabindex="0" data-tid="${esc(t.id)}"><div class="ah"><span class="mut">${hm(t.opened)}</span> <b>${esc(iname(t.symbol))}</b> <span class="mut">${t.side === "LONG" ? "long" : "short"}</span><span class="sp"></span><b class="${cls(t.r)}">${sR(t.r)}</b></div>
+        <div class="mut am">${esc(t.setup)} ${esc(t.tf)} · ${smoney(t.pnl)}${t.pips != null ? ` · ${pp(t.pips)} pips` : ""}${t.mfe != null ? ` · best ${sR(t.mfe)}` : ""}${t.exit ? ` · ${esc(t.exit)}` : ""}</div></div>`).join("")
+      + (d.trades_more ? `<div class="mut">… and ${d.trades_more} more</div>` : "");
+  } else
+  $("#anTrades").innerHTML = (tr.length ? (op.length ? `<div class="mut" style="margin:10px 0 6px">Closed (${tr.length})</div>` : "") +
+    `<table class="antbl antrades"><tr><th>Entered</th><th>Instrument</th><th>Setup</th><th>Result</th><th class="hm">Pips</th><th class="hm">P&amp;L</th><th class="hm">Best</th><th class="hm">Exit</th></tr>` +
+    tr.map(t => `<tr role="button" tabindex="0" data-tid="${esc(t.id)}" title="Open this trade"><td>${hm(t.opened)}</td><td>${esc(iname(t.symbol))} <span class="mut">${t.side === "LONG" ? "long" : "short"}</span></td><td>${esc(t.setup)} <span class="mut">${esc(t.tf)}</span></td><td class="${cls(t.r)}"><b>${sR(t.r)}</b></td><td class="hm ${cls(t.pips)}">${pp(t.pips)}</td><td class="hm ${cls(t.pnl)}">${smoney(t.pnl)}</td><td class="hm">${t.mfe != null ? sR(t.mfe) : "—"}</td><td class="hm mut">${esc(t.exit || "—")}</td></tr>`).join("") + `</table>`
+    + (d.trades_more ? `<div class="mut">… and ${d.trades_more} more</div>` : "")
+    : (op.length ? "" : `<div class="empty">No trades entered ${d.day === (AN.data || {}).day && AN.shown && AN.shown.day === "today" ? "today" : "on " + d.day} with these filters.</div>`));
+  $$("#anTrades [data-tid]").forEach(el => { const open = async () => {
+      try{ openTrade(await api(q("api/trades/" + encodeURIComponent(el.dataset.tid)))); }catch(e){ toast("Couldn't open that trade."); } };
+    el.onclick = open; el.onkeydown = e => { if(e.key === "Enter") open(); }; });
+}
+function renderAnalysis(){
+  const d = AN.data; if(!d) return;
+  const T = d.totals || {}, st = d.streaks || {}, sg = d.signals || {};
+  const tile = (h, b, sub, c = "") => `<div class="kc"><div class="kh"><span>${h}</span></div><b class="num ${c}">${b}</b><em>${sub}</em></div>`;
+  $("#anK").innerHTML =
+      tile("Trades", T.n || 0, T.n ? `${anPct(T.win)} won · avg ${sR(T.avg)}` : `none ${d.day ? "on " + d.day : `in the last ${d.days} days`}`)
+    + tile("Result", sR(T.sum, 1), smoney(d.pnl), cls(T.sum))
+    + tile("Deepest dip", st.max_dd_r != null ? sR(st.max_dd_r, 1) : "—", st.longest_loss != null ? `longest losing run ${st.longest_loss} · winning ${st.longest_win}` : "", st.max_dd_r < 0 ? "down" : "")
+    + tile("Signals taken", `${sg.taken || 0} / ${sg.seen || 0}`, anSigScope(d) || (d.giveback_share != null ? `gave back +1R: ${anPct(d.giveback_share)} of ${((d.excursion || {}).mfe_cov || [])[0]}` : ""));
+  anDayReport(d);
+  const pbs = Object.entries(d.pips_by_symbol || {}).filter(([, v]) => v != null);
+  AN.onePip = pbs.length === 1 && (d.by_symbol || []).length === 1;   // pips only add up within one instrument
+  // payoff and break-even in R, on the same trades as the win rate (wins ÷ wins + losses); pip payoff only as a note,
+  // and only when one instrument is selected (Nov 7 2026, Astra review)
+  const pay = T.payoff_r, be = pay ? 1 / (1 + pay) : null;
+  $("#anP").innerHTML = !pbs.length ? "" :
+      tile("Net pips", AN.onePip ? pp(T.pips) : pbs.length + " instrument" + (pbs.length > 1 ? "s" : ""), AN.onePip ? `avg ${pp(T.avg_pips)} per trade` : pbs.map(([k, v]) => `${iname(k)} ${pp(v)}`).join(" · "), AN.onePip ? cls(T.pips) : "")
+    + tile("Avg winner", AN.onePip ? pp(T.win_pips) + " pips" : "—", AN.onePip ? "average pips on winning trades" : "filter one instrument to compare pips", "up")
+    + tile("Avg loser", AN.onePip ? pp(T.loss_pips) + " pips" : "—", AN.onePip ? "average pips on losing trades" : "pips differ in size per instrument", "down")
+    + tile("Payoff (R)", pay != null ? fmt(pay, 2) + "×" : "—", be != null ? `break-even win rate ${anPct(be)} · actual ${anPct(T.win_nz)}${T.flat_n ? ` (${T.flat_n} at 0R not counted)` : ""}${AN.onePip && T.payoff != null ? ` · in pips ${fmt(T.payoff, 2)}×` : ""}` : "needs both winners and losers", pay != null && be != null ? (T.win_nz > be ? "up" : "down") : "");
+  const sk = AN_SORT.key === "pips" && !AN.onePip ? "sum" : AN_SORT.key, sc = [...(d.scorecard || [])].sort((a, b) => (b[sk] ?? -1e9) - (a[sk] ?? -1e9));
+  $$("#anSort button").forEach(b => { b.classList.toggle("on", b.dataset.s === sk);
+    if(b.dataset.s === "pips"){ b.disabled = !AN.onePip; b.title = AN.onePip ? "" : "Filter one instrument to sort by pips (pip sizes differ)"; } b.onclick = () => { AN_SORT.key = b.dataset.s; try{ localStorage.setItem("fx-an-sort", AN_SORT.key); }catch(e){} renderAnalysis(); }; });
+  const big = r => r.n >= 5 && (r.win || 0) < 0.45 && (r.pips || 0) > 0;
+  if(sc.length && matchMedia("(max-width:760px)").matches){       // phone: one card per setup instead of a wide table
+    $("#anSetups").innerHTML = sc.map(r => { const ref = Object.entries(r.refused || {}).slice(0, 3);
+      return `<div class="ancard" data-setup="${esc(r.setup)}" data-sym="${esc(r.symbol)}"><div class="ah"><b>${esc(r.setup)}</b> <span class="mut">${esc(iname(r.symbol))}</span>${big(r) ? `<span class="antag">BIG WINNERS</span>` : ""}<span class="sp"></span><b class="${cls(r.sum)}">${sR(r.sum, 1)}</b></div>
+        <div class="mut am">${r.n} trades · ${anPct(r.win)} won · avg <span class="${cls(r.avg)}">${sR(r.avg)}</span> · <b class="${cls(r.pips)}">${pp(r.pips)} pips</b> (win <span class="up">${pp(r.win_pips)}</span> / loss <span class="down">${pp(r.loss_pips)}</span>)${r.givebacks ? ` · ${r.givebacks} gave back` : ""}${r.signals ? ` · signals ${r.taken}/${r.signals}` : ""}</div>
+        ${ref.length ? `<div>${ref.map(([k, v]) => `<span class="anchip">${esc(k)} ${v}</span>`).join("")}</div>` : ""}</div>`; }).join("");
+  } else
+  $("#anSetups").innerHTML = sc.length ? `<table class="antbl"><tr><th>Setup</th><th>Trades</th><th>Win</th><th>Avg R</th><th>Total R</th><th>Net pips</th><th class="hm">Avg win / loss pips</th><th class="hm">Payoff</th><th class="hm">Gave back</th><th class="hm">Signals</th><th>Why not taken</th><th class="hm">Last trade</th></tr>` +
+    sc.map(r => { const ref = Object.entries(r.refused || {}).slice(0, 3);
+      return `<tr class="anpick ${(r.sum || 0) < 0 ? "neg" : ""}" data-setup="${esc(r.setup)}" data-sym="${esc(r.symbol)}"><td><b>${esc(r.setup)}</b> <span class="mut">${esc(iname(r.symbol))}</span>${big(r) ? `<span class="antag">BIG WINNERS</span>` : ""}</td><td>${r.n}</td><td>${anPct(r.win)}</td>
+        <td class="${cls(r.avg)}">${sR(r.avg)}</td><td class="${cls(r.sum)}"><b>${sR(r.sum, 1)}</b></td><td class="${cls(r.pips)}"><b>${pp(r.pips)}</b></td>
+        <td class="hm"><span class="up">${pp(r.win_pips)}</span> / <span class="down">${pp(r.loss_pips)}</span></td><td class="hm">${r.payoff != null ? fmt(r.payoff, 2) + "×" : "—"}</td><td class="hm">${r.givebacks || ""}</td>
+        <td class="hm">${r.signals ? `${r.taken}/${r.signals}` : "—"}</td>
+        <td class="why">${ref.length ? ref.map(([k, v]) => `<span class="anchip">${esc(k)} ${v}</span>`).join("") : `<span class="mut">—</span>`}</td>
+        <td class="hm mut">${r.last ? md(r.last) + " " + hm(r.last) : "—"}</td></tr>`; }).join("") + `</table>`
+    : `<div class="empty">No trades or signals in the last ${d.days} days for this book.</div>`;
+  const bp = d.big_payoff || [];
+  $("#anBig").innerHTML = bp.length ? `<table class="antbl"><tr><th>Setup</th><th>Trades</th><th>Win</th><th>Net pips</th><th>Avg winner</th><th>Avg loser</th><th>Payoff</th><th class="hm">Break-even win rate</th><th>Total R</th></tr>` +
+    bp.map(r => `<tr class="anpick" data-setup="${esc(r.setup)}" data-sym="${esc(r.symbol)}"><td><b>${esc(r.setup)}</b> <span class="mut">${esc(iname(r.symbol))}</span></td><td>${r.n}</td><td>${anPct(r.win)}</td>
+      <td class="up"><b>${pp(r.pips)}</b></td><td class="up">${pp(r.win_pips)}</td><td class="down">${pp(r.loss_pips)}</td><td>${r.payoff != null ? fmt(r.payoff, 2) + "×" : "—"}</td>
+      <td class="hm">${r.payoff ? anPct(1 / (1 + r.payoff)) : "—"}</td><td class="${cls(r.sum)}"><b>${sR(r.sum, 1)}</b></td></tr>`).join("") + `</table>
+      <p class="mut" style="font-size:12px;margin:10px 0 0">Pips can be positive while R is negative: R weighs each trade by its risk, pips by its distance. A wide-stop winner earns many pips but the same 1R.</p>`
+    : `<div class="empty">No setup with a win rate under 45% nets positive pips in this range (at least 5 trades).</div>`;
+  $$("#anBig [data-setup]").forEach(r => r.onclick = () => anSetFilter({setup: r.dataset.setup, symbol: r.dataset.sym}));
+  const rf = d.refusals || [], tot = rf.reduce((a, r) => a + r.n, 0), mx = Math.max(1, ...rf.map(r => r.n));
+  const scope = anSigScope(d);
+  $("#anRef").innerHTML = (!sg.seen ? `<div class="empty">No signals recorded in this selection.</div>`
+    : rf.length ? rf.map(r => anBar(r.reason, r.n / mx * 100, `${r.n} · ${Math.round(r.n / tot * 100)}% of refused`)).join("")
+      + `<p class="mut" style="font-size:12px;margin:10px 0 0">${sg.taken || 0} of ${sg.seen || 0} signals were taken; ${tot} refused (${Math.round(tot / sg.seen * 100)}% of all signals). Each setup's own reasons are listed above.</p>`
+    : `<div class="empty">All ${sg.seen} signals in this selection were taken.</div>`)
+    + (scope ? `<p class="mut" style="font-size:12px;margin:8px 0 0">Scope: ${esc(scope)}; the trades above use every filter.</p>` : "");
+  const gb = d.givebacks || [];
+  $("#anGive").innerHTML = gb.length ? gb.map(g => `<div class="angive" role="button" tabindex="0" data-tid="${esc(g.id)}" title="Open this trade"><span class="mut">${md(g.opened)} ${hm(g.opened)}</span>
+      <span><b>${esc(g.side === "LONG" ? "Long" : "Short")} ${esc(iname(g.symbol))}</b> <small>${esc(g.setup)}</small></span>
+      <span class="num">peak <span class="up">${sR(g.mfe)}</span> → <span class="${cls(g.r)}">${sR(g.r)}</span>${g.pips != null ? ` <small>(${pp(g.pips)} pips)</small>` : ""}</span></div>`).join("")
+    : `<div class="empty">No trade reached +1R and then lost.</div>`;
+  $$("#anGive [data-tid]").forEach(el => { const open = async () => {
+      try{ openTrade(await api(q("api/trades/" + encodeURIComponent(el.dataset.tid)))); }
+      catch(e){ toast("Couldn't open that trade: " + e.message); } };
+    el.onclick = open; el.onkeydown = ev => { if(ev.key === "Enter" || ev.key === " "){ ev.preventDefault(); open(); } }; });
+  const hrs = d.by_hour || [], mR = Math.max(0.25, ...hrs.map(h => Math.abs(h.avg || 0)));
+  $("#anHour").innerHTML = hrs.length ? hrs.map(h => anDiv(String(h.hour).padStart(2, "0") + ":00 · " + h.n, h.avg, sR(h.avg), mR)).join("") : `<div class="empty">No trades in this range.</div>`;
+  const dw = d.by_weekday || [], mD = Math.max(0.25, ...dw.map(h => Math.abs(h.avg || 0)));
+  $("#anDow").innerHTML = dw.length ? dw.map(h => anDiv(h.day + " · " + h.n, h.avg, sR(h.avg), mD)).join("") : `<div class="empty">No trades in this range.</div>`;
+  $("#anExit").innerHTML = anSmall(d.exits, r => r.reason.replace(/_/g, " "), "Exit");
+  $("#anSym").innerHTML = anSmall(d.by_symbol, r => iname(r.symbol), "Instrument", true);
+  $("#anSide").innerHTML = anSmall(d.by_side, r => r.side === "LONG" ? "Long" : r.side === "SHORT" ? "Short" : r.side, "Direction");
+  $("#anSess").innerHTML = anSmall(d.by_session, r => r.session, "Session");
+  $("#anHold").innerHTML = anSmall(d.by_hold, r => r.hold, "Held");
+  $("#anTf").innerHTML = anSmall(d.by_tf, r => r.tf, "Timeframe");
+  $("#anProf").innerHTML = anSmall(d.by_profile, r => r.profile, "Profile");
+  const ds = d.distribution || [], dmx = Math.max(1, ...ds.map(x => x.n)), dn = ds.reduce((a, x) => a + x.n, 0);
+  $("#anDist").innerHTML = dn ? ds.map((x, i) => anBar(x.bucket, x.n / dmx * 100, `${x.n} · ${Math.round(x.n / dn * 100)}%`, i < 3 ? "n" : "p")).join("") : `<div class="empty">No trades in this range.</div>`;
+  const e = d.excursion || {}, f2 = v => v == null ? "—" : sR(v);
+  $("#anExc").innerHTML = (T.n ? `<div class="ankv">
+      <span>Trades that reached +1R at some point</span><b>${anPct(e.reached_1r)} <small class="mut">of ${(e.mfe_cov || [])[0]} with a recorded peak${(e.mfe_cov || [])[0] < (e.mfe_cov || [])[1] ? ` (${(e.mfe_cov || [])[1] - (e.mfe_cov || [])[0]} missing)` : ""}</small></b>
+      <span>…of those, closed at or below 0</span><b>${anPct(e.gave_back_of_reached)} <small class="mut">${e.reached_n || 0} trade${e.reached_n === 1 ? "" : "s"}</small></b>
+      <span>Winners: best move → result</span><b>${f2(e.win_mfe)} → <span class="up">${f2(e.win_r)}</span></b>
+      <span>Share of winners' best move kept</span><b>${e.kept == null ? "—" : Math.round(e.kept * 100) + "%"} <small class="mut">peak recorded for ${(e.kept_cov || [])[0]} of ${(e.kept_cov || [])[1]} winners</small></b>
+      <span>Losers: best move before losing</span><b>${f2(e.loss_mfe)} → <span class="down">${f2(e.loss_r)}</span></b>
+      ${e.win_mae == null && e.loss_mae == null ? "" : `<span>Worst move against: winners · losers</span><b>${f2(e.win_mae == null ? null : -Math.abs(e.win_mae))} · ${f2(e.loss_mae == null ? null : -Math.abs(e.loss_mae))}</b>`}</div>`
+    : `<div class="empty">No trades in this range.</div>`);
+  const cv = d.curve || [];
+  if(cv.length > 1){
+    const cs = d.curve_stats || {}, N = Math.max(1, cs.n || cv.length - 1);
+    const W = 600, H = 170, lo = cs.low ?? Math.min(0, ...cv.map(p => p.r)), hi = cs.high ?? Math.max(0, ...cv.map(p => p.r)), sp = (hi - lo) || 1;
+    const y = v => H - 8 - (v - lo) / sp * (H - 16), last = cs.last ?? cv[cv.length - 1].r;
+    const x = (i, p) => (p.i ?? i) / (p.i != null ? N : cv.length - 1) * W;
+    $("#anCurve").innerHTML = `<svg class="ancurve" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><line class="z" x1="0" x2="${W}" y1="${y(0)}" y2="${y(0)}"/>
+      <polyline class="l" stroke="var(--${last >= 0 ? "up" : "down"})" points="${cv.map((p, i) => x(i, p).toFixed(1) + "," + y(p.r).toFixed(1)).join(" ")}"/></svg>`;
+    $("#anCurveNote").textContent = `${N} trades · ${md(cv[0].t)} → ${md(cv[cv.length - 1].t)} · now ${sR(last, 1)} · high ${sR(hi, 1)} · low ${sR(lo, 1)}`;
+  } else { $("#anCurve").innerHTML = `<div class="empty">Not enough closed trades for a curve.</div>`; $("#anCurveNote").textContent = ""; }
+  $$("#anSetups [data-setup]").forEach(r => r.onclick = () => anSetFilter({setup: r.dataset.setup, symbol: r.dataset.sym}));
+  $("#anBias").innerHTML = anSmall(d.bias, r => anMode(r.mode), "Bias");
+}
+$("#uiBuild") && ($("#uiBuild").textContent = "UI build 2026-11-12.1");
+const _goAn = go;
+go = function(p){ _goAn(p); if(p === "analysis") loadAnalysis(); };
+const _setBookAn = setBook;
+setBook = function(b){ _setBookAn(b); if(page === "analysis") loadAnalysis(); };
+setInterval(() => { if(page === "analysis" && !document.hidden) loadAnalysis(); }, 60000);
+
+/* ══ Nov 4 2026: more themes ══ */
+Object.assign(SKIN_PRESETS, {midnight:{skin:"midnight", theme:"dark", surface:"solid"}, nord:{skin:"nord", theme:"dark", surface:"solid"},
+  ocean:{skin:"ocean", theme:"dark", surface:"solid"}, rose:{skin:"rose", theme:"dark", surface:"solid"},
+  dune:{skin:"dune", theme:"light", surface:"solid"}, paper:{skin:"paper", theme:"light", surface:"solid"}});
+(() => {
+  const box = $(".theme-presets"); if(!box || box.querySelector('[data-preset="midnight"]')) return;
+  const P = [["midnight","Midnight","OLED black · violet"],["nord","Nord","Arctic slate · frost"],["ocean","Deep Ocean","Teal on deep sea"],
+             ["rose","Rosewood","Plum · rose"],["dune","Dune","Warm sand · clay"],["paper","Paper","Crisp white · blue"]];
+  box.insertAdjacentHTML("beforeend", P.map(([k, n, sub]) => `<button type="button" class="theme-preset" data-preset="${k}" aria-pressed="false"><span class="theme-sample sample-${k}" aria-hidden="true"><i></i><b></b><em></em></span><strong>${n}</strong><small>${sub}</small></button>`).join(""));
+  P.forEach(([k]) => box.querySelector(`[data-preset="${k}"]`).onclick = () => setAppearance(SKIN_PRESETS[k]));
+  syncAppearance();
+})();
+if(location.hash === "#analysis") go("analysis");
 </script>
 </body>
 </html>
