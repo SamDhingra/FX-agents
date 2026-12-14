@@ -597,6 +597,13 @@ PY
              BUILDKIT_PROGRESS=plain $DC build fxagents </dev/null >logs/goldladder-build.log 2>&1 || { echo "build failed — see logs/goldladder-build.log"; exit 1; }
              $DC run --rm --no-deps -T -e FX_MODE=sim fxagents nice -n 10 python -m fxagents.gold_ladder --period "$p_" </dev/null || exit $?
              [[ -f "$HOME/.ssh/fx_results" ]] && ./fx.sh publish ;;
+  goldema)   # EMA exit for the gold overnight breakout (registered Dec 14 2026, research/gold_ema/): once +0.5R, out when a
+             # 15m candle closes beyond EMA 9 against the trade; paired vs the book today + give-back / runner diagnosis.
+             # ./fx.sh goldema [seen|vault] → data/year_test/gold_ema_<period>/report.md (vault only after a seen pass)
+             need_env; mkdir -p logs; p_="${2:-seen}"
+             BUILDKIT_PROGRESS=plain $DC build fxagents </dev/null >logs/goldema-build.log 2>&1 || { echo "build failed — see logs/goldema-build.log"; exit 1; }
+             $DC run --rm --no-deps -T -e FX_MODE=sim fxagents nice -n 10 python -m fxagents.gold_ema --period "$p_" </dev/null || exit $?
+             [[ -f "$HOME/.ssh/fx_results" ]] && ./fx.sh publish ;;
   goldtrail) # trailing stop for the gold overnight breakout (registered Nov 3 2026, research/gold_trail/): paired vs no trail.
              # ./fx.sh goldtrail [seen|vault] → data/year_test/gold_trail_<period>/report.md
              need_env; mkdir -p logs; p_="${2:-seen}"
