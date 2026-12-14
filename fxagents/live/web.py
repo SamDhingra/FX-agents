@@ -114,10 +114,16 @@ class Gate:
         return u
 
     # ── pages ──
-    def index(self, request: Request, owner_html: str) -> HTMLResponse:
+    def index(self, request: Request, owner_html: str, classic: bool = False) -> HTMLResponse:
         u = self.user(request)
         if u is None:
             return login_html(status=200)
+        if u["role"] == "owner" and not classic and (STATIC / "live_app.html").exists():
+            # Dec 14 2026: the new owner page (overview, trades with full charts, analysis, risk controls)
+            boot = json.dumps({"user": u["name"], "role": "owner", "tags": TAGS,
+                               "hide": list((self.ctx.cfg.get("live_app") or {}).get("hide") or [])})
+            html = (STATIC / "live_app.html").read_text()
+            return HTMLResponse(html.replace("</head>", f"<script>window.FX_LIVE={boot};</script></head>", 1))
         if u["role"] == "owner":
             boot = json.dumps({"user": u["name"], "role": "owner", "tags": TAGS})
             html = owner_html.replace("</body>", f"<script>window.FX_LIVE={boot};</script>"
@@ -355,6 +361,19 @@ def install(app, ctx) -> Gate:
         auth.log(u["id"], "settings", json.dumps({k: b[k] for k in ("copy_enabled", "max_member_risk_pct") if k in b}))
         return {k: members.setting(k) for k in ("copy_enabled", "max_member_risk_pct", "copy_symbols")}
 
+    @app.get("/api/live/chart/{trade_id}")
+    async def chart(trade_id: str, request: Request, tf: int = 0):
+        """Candles + entry/exit/stop/target for one trade (memory first, then OANDA history)."""
+        from .chart import trade_chart
+        gate.require(request, "owner")
+        try:
+            out = await trade_chart(ctx, trade_id, tf or None)
+        except Exception as e:  # noqa: BLE001 — a broker hiccup must not 500 the page
+            raise HTTPException(502, f"candles unavailable: {type(e).__name__}") from None
+        if out is None:
+            raise HTTPException(404, "no such trade")
+        return out
+
     @app.get("/api/live/risk")
     async def risk_get(request: Request):
         gate.require(request, "owner")
@@ -516,7 +535,10 @@ def desk_data(ctx) -> dict:
                     "pending_close": p.meta.get("pending_close"), "note": p.meta.get("note", ""),
                     "events": p.events[-12:]})
     markets = []
+    hide = set((cfg.get("live_app") or {}).get("hide") or [])
     for sym, ic in inst.items():
+        if sym in hide:
+            continue
         b = (st.bias or {}).get(sym, {}) if hasattr(st, "bias") else {}
         markets.append({"symbol": sym, "trade": ic.get("trade", True) is not False, "price": st.last_prices.get(sym),
                         "bias": {k: b.get(k) for k in ("label", "score", "d", "h4", "h1", "pdh", "pdl", "state")}})

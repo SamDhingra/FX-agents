@@ -1,0 +1,92 @@
+"""The new live owner page (Dec 14 2026): served at / for the owner (the older dashboard at /classic), trade charts from
+memory or OANDA history with entry / stop / exit, hidden instruments left out of the desk."""
+from __future__ import annotations
+
+import asyncio
+import json
+from types import SimpleNamespace
+
+import numpy as np
+import pandas as pd
+
+from fxagents.live.chart import trade_chart
+from fxagents.models import Leg, Position
+from tests.test_live import live_client, login
+
+NY = "America/New_York"
+
+
+def m1_frame(start, n, p0=3700.0):
+    idx = pd.date_range(start, periods=n, freq="1min", tz=NY)
+    c = p0 + np.cumsum(np.random.default_rng(1).normal(0, .4, n))
+    return pd.DataFrame({"open": c, "high": c + .3, "low": c - .3, "close": c}, index=idx)
+
+
+def closed_trade(j, tid="t1", opened="2026-11-02 09:00", closed="2026-11-02 10:30"):
+    ev = [{"ts": pd.Timestamp(opened, tz=NY).isoformat(), "kind": "entry", "price": 3700.0, "stop": 3663.0},
+          {"ts": pd.Timestamp("2026-11-02 09:40", tz=NY).isoformat(), "kind": "stop_moved", "stop": 3690.0, "why": "+1R"},
+          {"ts": pd.Timestamp(closed, tz=NY).isoformat(), "kind": "exit", "price": 3720.0, "reason": "target"}]
+    j.db.execute("INSERT INTO trades(id,symbol,side,strategy,status,opened,closed,entry,exit_price,initial_stop,final_stop,"
+                 "realized,r_multiple,exit_reason,events) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                 (tid, "XAUUSD", "LONG", "gold_breakout", "closed", pd.Timestamp(opened, tz=NY).isoformat(),
+                  pd.Timestamp(closed, tz=NY).isoformat(), 3700.0, 3720.0, 3663.0, 3690.0, 54.0, 0.54, "target", json.dumps(ev)))
+    j.db.commit()
+
+
+def test_owner_gets_the_new_page_and_classic_stays(tmp_path, monkeypatch):
+    c, ctx, au, so, sm = live_client(tmp_path, monkeypatch)
+    ctx.cfg["live_app"]["hide"] = ["US30", "US2000"]
+    login(c, "sam", "owner password 123", so)
+    page = c.get("/").text
+    assert "Live desk" in page and "window.FX_LIVE" in page and '"hide": ["US30", "US2000"]' in page
+    assert "lightweight-charts-5.0.9.js" in page and "live_owner.js" not in page
+    classic = c.get("/classic").text
+    assert "live_owner.js" in classic
+    desk = c.get("/api/live/desk").json()
+    assert {m["symbol"] for m in desk["markets"]} == {"XAUUSD", "NDQ"}           # hidden ones are not on the desk
+
+
+def test_chart_for_a_closed_trade_from_memory(tmp_path, monkeypatch):
+    c, ctx, au, so, sm = live_client(tmp_path, monkeypatch)
+    m1 = m1_frame("2026-11-01 20:00", 24 * 60)
+    ctx.store = SimpleNamespace(m1=lambda s: m1)
+    closed_trade(ctx.journal)
+    ctx.state.now = pd.Timestamp("2026-11-02 14:00", tz=NY)
+    assert c.get("/api/live/chart/t1").status_code == 401
+    login(c, "sam", "owner password 123", so)
+    r = c.get("/api/live/chart/t1").json()
+    assert r["source"] == "memory" and r["tf"] == 1 and r["bars"]                # a 90-minute trade: 1-minute candles
+    t0, t1 = pd.Timestamp("2026-11-02 09:00", tz=NY).timestamp(), pd.Timestamp("2026-11-02 10:30", tz=NY).timestamp()
+    assert r["bars"][0][0] < t0 < t1 < r["bars"][-1][0]                       # context before and after the trade
+    assert [m["kind"] for m in r["marks"]] == ["entry", "exit"] and r["marks"][1]["r"] == 0.54
+    assert [s[1] for s in r["stops"]] == [3663.0, 3690.0, 3690.0]               # the stop as it moved
+    assert r["target"] is None                                                  # gold breakout has no target
+    r5 = c.get("/api/live/chart/t1?tf=5").json()
+    assert r5["tf"] == 5 and 0 < len(r5["bars"]) < len(r["bars"])
+    assert c.get("/api/live/chart/nope").status_code == 404
+
+
+def test_chart_falls_back_to_oanda_history_and_open_positions():
+    calls = []
+
+    class Feed:
+        syms = {"XAUUSD": "XAU_USD"}
+
+        async def candles(self, name, gran, start=None, count=500):
+            calls.append((name, gran))
+            ts = pd.date_range(start, periods=300, freq="5min")
+            return [{"time": t.isoformat(), "complete": True, "mid": {"o": "1", "h": "2", "l": "0.5", "c": "1.5"}} for t in ts]
+
+    st = SimpleNamespace(now=pd.Timestamp("2026-11-02 12:00", tz=NY), positions={})
+    p = Position("XAUUSD", 1, "smc_mss:5m@pb-xau-3c77", 3690.0, 3690.0, 10.0, 1.0,
+                 pd.Timestamp("2026-11-02 10:00", tz=NY).to_pydatetime())
+    p.add_leg(Leg(qty=1, price=3700.0, ts=p.opened_ts, kind="initial"))
+    p.last_price = 3705.0
+    p.risk_per_unit = 10.0
+    st.positions[p.id] = p
+    recent = m1_frame("2026-11-02 08:00", 60)                                     # memory starts too late → OANDA
+    ctx = SimpleNamespace(state=st, store=SimpleNamespace(m1=lambda s: recent), feed=Feed(), journal=None)
+    r = asyncio.run(trade_chart(ctx, p.id, 5))
+    assert calls == [("XAU_USD", "M5")] and r["source"] == "OANDA history" and r["bars"]
+    assert r["trade"]["status"] == "open" and r["target"] == 3710.0              # 1R target for a playbook cell
+    assert [m["kind"] for m in r["marks"]] == ["entry"]
