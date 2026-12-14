@@ -33,17 +33,33 @@ def closed_trade(j, tid="t1", opened="2026-11-02 09:00", closed="2026-11-02 10:3
     j.db.commit()
 
 
-def test_owner_gets_the_new_page_and_classic_stays(tmp_path, monkeypatch):
+def test_one_dashboard_for_the_owner_and_hidden_instruments(tmp_path, monkeypatch):
     c, ctx, au, so, sm = live_client(tmp_path, monkeypatch)
     ctx.cfg["live_app"]["hide"] = ["US30", "US2000"]
     login(c, "sam", "owner password 123", so)
-    page = c.get("/").text
-    assert "Live desk" in page and "window.FX_LIVE" in page and '"hide": ["US30", "US2000"]' in page
-    assert "lightweight-charts-5.0.9.js" in page and "live_owner.js" not in page
-    classic = c.get("/classic").text
-    assert "live_owner.js" in classic
+    page = c.get("/").text                               # Dec 14 2026: the full dashboard is the only owner page
+    assert "live_owner.js" in page and '"hide": ["US30", "US2000"]' in page
+    assert c.get("/classic").status_code in (401, 403, 404)
     desk = c.get("/api/live/desk").json()
     assert {m["symbol"] for m in desk["markets"]} == {"XAUUSD", "NDQ"}           # hidden ones are not on the desk
+
+
+def test_bars_fall_back_to_oanda_history(tmp_path, monkeypatch):
+    c, ctx, au, so, sm = live_client(tmp_path, monkeypatch)
+    recent = m1_frame("2026-11-02 08:00", 60)
+
+    class Feed:
+        syms = {"XAUUSD": "XAU_USD"}
+
+        async def candles(self, name, gran, start=None, count=500):
+            ts = pd.date_range(start, periods=120, freq="1min")
+            return [{"time": t.isoformat(), "complete": True, "mid": {"o": "1", "h": "2", "l": "0.5", "c": "1.5"}} for t in ts]
+    ctx.store, ctx.feed = SimpleNamespace(m1=lambda s: recent), Feed()
+    login(c, "sam", "owner password 123", so)
+    old = c.get("/api/bars", params={"symbol": "XAUUSD", "start": "2026-10-20T09:00:00-04:00", "end": "2026-10-20T10:00:00-04:00"}).json()
+    assert old["source"] == "OANDA history" and len(old["bars"]) == 61 and old["bars"][0][0].startswith("2026-10-20T09:00")
+    mem = c.get("/api/bars", params={"symbol": "XAUUSD", "start": "2026-11-02T08:10:00-05:00", "end": "2026-11-02T08:30:00-05:00"}).json()
+    assert "source" not in mem and len(mem["bars"]) == 21                              # in memory: no broker call
 
 
 def test_chart_for_a_closed_trade_from_memory(tmp_path, monkeypatch):

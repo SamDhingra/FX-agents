@@ -114,18 +114,13 @@ class Gate:
         return u
 
     # ── pages ──
-    def index(self, request: Request, owner_html: str, classic: bool = False) -> HTMLResponse:
+    def index(self, request: Request, owner_html: str) -> HTMLResponse:
         u = self.user(request)
         if u is None:
             return login_html(status=200)
-        if u["role"] == "owner" and not classic and (STATIC / "live_app.html").exists():
-            # Dec 14 2026: the new owner page (overview, trades with full charts, analysis, risk controls)
+        if u["role"] == "owner":
             boot = json.dumps({"user": u["name"], "role": "owner", "tags": TAGS,
                                "hide": list((self.ctx.cfg.get("live_app") or {}).get("hide") or [])})
-            html = (STATIC / "live_app.html").read_text()
-            return HTMLResponse(html.replace("</head>", f"<script>window.FX_LIVE={boot};</script></head>", 1))
-        if u["role"] == "owner":
-            boot = json.dumps({"user": u["name"], "role": "owner", "tags": TAGS})
             html = owner_html.replace("</body>", f"<script>window.FX_LIVE={boot};</script>"
                                                  "<link rel=stylesheet href='live.css'><script src='live_owner.js'></script></body>", 1)
             return HTMLResponse(html)

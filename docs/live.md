@@ -8,14 +8,31 @@ folder and address. The practice bot and its dashboard stay exactly as they are.
 | | Practice (`~/fx-agents`, branch `main`) | Live (`~/fx-live`, branch `live`) |
 |---|---|---|
 | Account | OANDA practice | OANDA **live** |
-| Real orders | — | **NDQ only**, from the same books as practice: hourly pick + C10 on the account; gold and US30 are view-only |
-| Paper books | all of them | Playbook + chop filter |
+| Real orders | — | **Gold + NDQ** (Dec 14 2026): gold breakout, gold H1 trend, C10 on the whole account; six playbook strategies (NDQ trend_breakout, smc_mss, zone_confluence; gold smc_mss 5m, smc_bos_retest 15m, dtfx_close_fib 3m), bias-aligned, all hours, on half the account. US30/US2000 never traded, not shown |
+| Paper books | all of them | Playbook all hours (every cell, for comparison) |
 | Playbook (paper book) | re-selected automatically | **frozen**: changes only with `./fx.sh live promote-playbook` |
-| Risk | 0.5% per trade, 3 open | 0.25% per trade, 1 open, −1% day halts (`config.live.yaml`) |
+| Risk | 0.5% per trade, 3 open | set per book on the **Risk** page (start 3% rule books / 1% playbook), inside `live_app.ceilings` (20% / 5%); 5 open, 3 per symbol; −10% day and −35% drawdown halt (both on the Risk page) |
 | Sign-in | dashboard token | user name + password + **authenticator code** |
 | Backtests, Backtester | yes | removed (their endpoints answer 404) |
 | Data | `data/` | `data_live/` (journal, users, members; nothing shared) |
 | Secrets | `.env` | `.env.live` (live OANDA key, `LIVE_VAULT_KEY`) |
+
+## The owner page (Dec 14 2026)
+
+The owner sees the full dashboard, the same one as practice, with the live pages added:
+- **Live desk:**
+  - The cockpit: balance, today's money, and the day gauge. The gauge shows today's P&L, the open risk if every stop
+    is hit, and the halt line.
+  - Pause / Hold / Flatten.
+  - Open trades with a price rail (stop, entry, now, target), Chart, Stop to break-even and Close. Partial closes,
+    stop moves and notes fold away under each trade.
+  - The pre-trade checklist, the books trading the account, what the bot saw, and markets.
+- **Risk:** risk per trade for each book and the account limits. Raising needs an authenticator code. The ceilings in
+  `config.live.yaml` can only be changed on the server. The page also shows which listed playbook strategies have a
+  cell (strategies in `playbook.pinned` always do).
+
+Every trade opened anywhere in the dashboard gets a full candle chart: entry, the stop as it moved, target, range and
+exit. Candles older than the bot's memory come from OANDA's history.
 
 ## Hold (the live account starts on hold)
 
