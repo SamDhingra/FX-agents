@@ -82,3 +82,18 @@ The ATR and IBS history needs about 25 earlier days, so the export starts in 201
 
 Code: `fxagents/ibs_test.py`. Run with `./fx.sh ibstest [seen|vault]`, which writes
 `data/year_test/ibs_<stage>/report.md`.
+
+## Outcome (Dec 14, 2026): neither family passes on 2021–2026; the IBS swing is closed
+
+| family | trades | avg R (95% range) | 2× costs | halves | control | vs control (95% range) |
+|---|---|---|---|---|---|---|
+| dip (NDQ, US30, US2000, US500, JP225) | 1,136 | +0.035 (−0.002 to +0.074) | +0.021 | −0.015 / +0.092 | +0.010 | +0.025 (−0.003 to +0.052) |
+| momentum (XAUUSD) | 262 | +0.027 (−0.019 to +0.071) | +0.008 | −0.022 / +0.072 | −0.007 | +0.034 (−0.001 to +0.070) |
+
+- **Both fail two gates:** the 95% range is not above 0, and the first half (2021 → Nov 2023) is negative.
+- **Both are positive on average and ahead of their controls, but only by a hair.** The whole result comes from the
+  second half.
+- **Per market:** NDQ +0.060 and US500 +0.061 (controls +0.031 / +0.029); JP225 −0.007.
+- **The cross-checks are flat or negative:** the dip rule on gold −0.025; the momentum rule on the indices −0.002.
+
+As registered, no threshold, holding time or stop is changed on this data.
