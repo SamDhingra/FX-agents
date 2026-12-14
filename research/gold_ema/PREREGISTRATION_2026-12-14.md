@@ -98,3 +98,27 @@ Today's trade, and anything after Sep 30 2026, is in neither stage.
   `gold_breakout` book, with its own forward record. It goes on the practice account only after that record agrees.
 
 Code: `fxagents/gold_ema.py`; `./fx.sh goldema [seen|vault]` → `data/year_test/gold_ema_<stage>/report.md`.
+
+## Outcome (Dec 14, 2026): fails on 2021–2026; the vault is not touched; the EMA exit is closed for this book
+
+The book today: 1,461 trades, 50% win, +0.055R, 29,999 pips.
+
+| rule | changed | avg R | vs today (95% range) | halves | vs control | trend resumed after exit |
+|---|---|---|---|---|---|---|
+| EMA 9, 15m, armed +0.5R (primary) | 542 | +0.030 | −0.025 (−0.045 to −0.004) | −0.018 / −0.033 | −0.007 | 37% |
+| EMA 11, 15m | 518 | +0.030 | −0.025 | −0.019 / −0.032 | −0.007 | 36% |
+| EMA 9, 5m | 663 | +0.035 | −0.020 | −0.018 / −0.022 | −0.002 | 57% |
+| EMA 11, 5m | 659 | +0.041 | −0.014 | −0.015 / −0.014 | +0.004 | 53% |
+| EMA 9, 15m, armed +1R | 190 | +0.047 | −0.007 | +0.008 / −0.023 | +0.011 | 25% |
+| EMA 9 × 21 cross, 15m | 241 | +0.051 | −0.004 | −0.002 / −0.006 | +0.014 | 15% |
+| control: first pullback candle | 675 | +0.037 | −0.018 | −0.021 / −0.015 | – | 65% |
+
+Every variant is below the book; none is above it in both halves.
+
+Diagnosis (primary):
+- **Give-backs** (reached +1R, closed ≤ 0): only 18 trades in nearly six years. −10.4R became +9.5R.
+- **Runners** (≥ 2R): 25 trades. +66.9R became +31.4R.
+- **Everything else:** +23.7R became +2.7R.
+
+Total: +80.2R became +43.6R. This is the prior's mechanism again: the exit rescues a few memorable days and pays for
+it on the trend days the strategy lives on.
