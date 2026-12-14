@@ -274,8 +274,9 @@ def test_live_site_roles_and_csrf(tmp_path, monkeypatch):
     assert c.get("/?token=whatever").status_code == 200 and "Authenticator" in c.get("/").text   # old token links don't open it
     r = login(c, "sam", "owner password 123", so)
     assert r.status_code == 303 and "httponly" in r.headers["set-cookie"].lower() and "secure" in r.headers["set-cookie"].lower()
-    page = c.get("/").text
-    assert "window.FX_LIVE" in page and "live_owner.js" in page
+    page = c.get("/").text                                     # Dec 14 2026: the new owner page; the older one at /classic
+    assert "window.FX_LIVE" in page and "Live desk" in page
+    assert "live_owner.js" in c.get("/classic").text
     assert c.get("/api/live/desk").status_code == 200
     assert c.get("/api/bt").status_code == 404 and c.get("/api/backtests").status_code == 404
     assert c.post("/api/live/invite", json={"note": "x"}).status_code == 403                 # no x-fx header

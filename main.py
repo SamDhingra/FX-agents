@@ -126,6 +126,7 @@ async def build(cfg, args):
         await news.refresh(state.now)
     ctx = Ctx(cfg, bus, state, store, broker, journal, jev, book, news)
     ctx.oracle = getattr(feed, "oracle", None)          # replays: precomputed per-bar signals
+    ctx.feed = feed                                     # trade charts fetch older candles through it (live page)
     from fxagents.agents.setup_first import SetupFirstTrader, build_shadow, shadow_modes
     from fxagents.agents.playbook_trader import PlaybookAgent, PlaybookHolder, PlaybookTrader
     sel_mode = cfg["selector"].get("mode", "hourly_pick")

@@ -99,6 +99,8 @@ def _stats(g) -> dict:
                    payoff=round(wp / abs(lp), 2) if wp is not None and lp not in (None, 0) else None)
     else:
         out.update(pips=None, avg_pips=None, win_pips=None, loss_pips=None, payoff=None)
+    if "realized" in g:                                  # account currency (Dec 14 2026: the live page shows money)
+        out["usd"] = round(float(g["realized"].fillna(0).sum()), 2)
     return out
 
 

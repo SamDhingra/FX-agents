@@ -249,6 +249,12 @@ def build_app(ctx) -> FastAPI:
                         max_age=60 * 60 * 24 * 365, path="/")
         return resp
 
+    if LIVE:
+        @app.get("/classic", response_class=HTMLResponse)
+        async def classic(request: Request):
+            """The full older dashboard (members, audit, everything) — still there behind the new owner page."""
+            return gate.index(request, (STATIC / "index.html").read_text(), classic=True)
+
     @app.get("/", response_class=HTMLResponse)
     async def index(request: Request):
         if LIVE:
