@@ -52,6 +52,10 @@ playbook:
   instruments:
     NDQ: {max_positions: 3}
     XAUUSD: {max_positions: 3}
+  pinned:                       # always traded on live, whatever the weekly research selects (default settings, standard exits).
+                                # Dec 14 2026: these two were not in the promoted playbook, so they never traded.
+    - {setup: smc_mss, sym: NDQ, tf: 5min}
+    - {setup: dtfx_close_fib, sym: XAUUSD, tf: 3min}
 
 risk:
   risk_per_trade_pct: 0.01      # playbook strategies: 1% of their half of the account (starting value; Risk page)
