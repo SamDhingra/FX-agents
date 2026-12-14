@@ -51,14 +51,20 @@ The rule must beat its control: the mean R of the signal trades minus the mean R
 - both calendar halves are above 0;
 - it beats its control.
 
-Two families are judged at once. A pass by luck is about 1 in 20 per family, and the vault is the second hurdle.
+Two families are judged at once. A pass by luck is about 1 in 20 per family, and the paper book is the second hurdle.
 
 ## Stages
 
 | stage | entries | split | rule |
 |---|---|---|---|
-| seen | 2021-01-01 → 2026-09-30 | 2023-11-17 | all gates |
-| vault | 2016-01-01 → 2020-12-31 | 2018-07-01 | only for a family that passed on seen, once |
+| seen | 2021-01-01 → 2026-09-30 | 2023-11-17 | all gates; this decides |
+| 2016–2020 | 2016-01-01 → 2020-12-31 | 2018-07-01 | information only (see the amendment below) |
+
+**Amendment, Dec 14 2026, before any data was exported or read.** The contest strategies were designed on 2012–2020
+("training years" in the author's file), and the contest's unseen years were 2021 on. So 2016–2020 is inside the
+author's own training data and can't confirm anything. Our seen period, 2021 → Sep 2026, is the out-of-sample test,
+and it decides. A family that passes goes to a paper book in the demo app, and that forward record is the second
+hurdle. 2016–2020 is still shown, as information, after a seen pass.
 
 The ATR and IBS history needs about 25 earlier days, so the export starts in 2015.
 
@@ -72,7 +78,7 @@ The ATR and IBS history needs about 25 earlier days, so the export starts in 201
 ## What follows
 
 - **A family that fails** is closed. No threshold, holding time or stop is tuned on the same data.
-- **A family that passes seen and vault** starts as a paper book in the demo app, with its own forward record.
+- **A family that passes on seen** starts as a paper book in the demo app, with its own forward record.
 
 Code: `fxagents/ibs_test.py`. Run with `./fx.sh ibstest [seen|vault]`, which writes
 `data/year_test/ibs_<stage>/report.md`.
