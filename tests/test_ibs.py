@@ -97,3 +97,37 @@ def test_run_writes_a_report_once_and_the_vault_waits(tmp_path, monkeypatch):
     if not any(r.get("pass") for r in res.values()):
         with pytest.raises(SystemExit, match="only for a family that passed on seen"):
             I.run("vault", root=root)
+
+
+# ── Dec 14 2026: the 200-day trend filter, judged on 2006–2015 ──────────────────────────────────────────────────────
+
+def test_trend_filter_blocks_dips_below_the_200_day_average():
+    up = [(100 + k * .1, 101 + k * .1, 99 + k * .1, 100 + k * .1) for k in range(230)]          # a steady rise
+    dip_above = (123, 124, 118, 118.4)                                  # IBS 0.07, close still above the 200-day mean
+    d = daily(up + [dip_above, (119, 121, 118.5, 120.5), (121, 122, 120, 121), (121, 122, 120, 121)])
+    assert len(I.trades(d, "dip", "NDQ", trend=True)) == 1
+    down = [(200 - k * .1, 201 - k * .1, 199 - k * .1, 200 - k * .1) for k in range(230)]       # a steady fall
+    dip_below = (177, 178, 172, 172.4)
+    d2 = daily(down + [dip_below, (173, 175, 172.5, 174.5), (175, 176, 174, 175), (175, 176, 174, 175)])
+    assert len(I.trades(d2, "dip", "NDQ")) == 1 and len(I.trades(d2, "dip", "NDQ", trend=True)) == 0
+    assert len(I.trades(d2, "dip", "NDQ", every_day=True, trend=True)) == 0      # the control is filtered too
+    short = daily(up[:150] + [dip_above, (119, 121, 118.5, 120.5), (121, 122, 120, 121)])
+    assert len(I.trades(short, "dip", "NDQ", trend=True)) == 0                  # fewer than 200 days: no entry
+
+
+def test_run_old_judges_once_with_the_extra_gate(tmp_path):
+    rng = np.random.default_rng(9)
+    root, seen = tmp_path / "old", tmp_path / "seen"
+    root.mkdir(); seen.mkdir()
+    n = 3000
+    c = 100 + np.cumsum(rng.normal(0.02, 1, n))
+    o = np.r_[c[0], c[:-1]]
+    rows = np.c_[o, np.maximum(o, c) + 0.8, np.minimum(o, c) - 0.8, c]
+    for sym in ("NDQ", "US30", "XAUUSD"):
+        daily(rows, start="2004-06-01").rename_axis("time").reset_index().to_csv(root / f"{sym}_D.csv.gz", index=False)
+    r = I.run_old(root=root, seen_root=seen, out=tmp_path / "out")
+    assert r["n"] > 10 and "beats the plain IBS dip rule" in r["gates"]
+    md = (tmp_path / "out" / "report.md").read_text()
+    assert "2006–2015 (unseen)" in md and "plain dip rule, 2006–2015" in md and "Each index" in md
+    with pytest.raises(SystemExit, match="judged once"):
+        I.run_old(root=root, seen_root=seen, out=tmp_path / "out")

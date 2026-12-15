@@ -27,6 +27,10 @@ PERIODS = {"seen": ("2021-01-01", "2026-10-01", "2023-11-17"), "vault": ("2016-0
 FAMILIES = {"dip": ("NDQ", "US30", "US2000", "US500", "JP225"), "momentum": ("XAUUSD",)}
 EDGE, MID, MAX_BARS, ATR_N, STOP_ATR = 0.20, 0.50, 2, 20, 2.5
 FIN = 0.05                      # financing, share of the entry value per year (registered)
+TREND_N = 200                   # the 200-day filter of the 2006–2015 test
+OLD_EXPORT = Path("data/export/ibs_old_d")
+OLD_OUT = Path("data/year_test/ibs_old")
+OLD = ("2006-01-01", "2016-01-01", "2011-01-01")
 SEED = 20261214
 NY = "America/New_York"
 
@@ -40,14 +44,17 @@ def load_daily(sym: str, root: Path = EXPORT) -> pd.DataFrame | None:
     return d[~d.index.duplicated()].sort_index()
 
 
-def signals(d: pd.DataFrame, kind: str) -> pd.DataFrame:
-    """IBS, ATR(20) and the entry / exit conditions on bid candles (as the contest judge read them)."""
+def signals(d: pd.DataFrame, kind: str, trend: bool = False) -> pd.DataFrame:
+    """IBS, ATR(20) and the entry / exit conditions on bid candles (as the contest judge read them).
+    trend (Dec 14 2026, the 2006–2015 test): entries and the control only while the close is above its 200-day simple
+    average (that day included); before 200 days of history there is no entry."""
     o, h, l, c = d.bid_o, d.bid_h, d.bid_l, d.bid_c
     rng = (h - l).where(h - l > 0)
     ibs = (c - l) / rng
     tr = pd.concat([h, c.shift()], axis=1).max(axis=1) - pd.concat([l, c.shift()], axis=1).min(axis=1)
     atr = tr.rolling(ATR_N).mean()
     out = pd.DataFrame({"ibs": ibs, "atr": atr, "close": c})
+    out["ok"] = (c > c.rolling(TREND_N).mean()) if trend else True
     if kind == "dip":
         out["enter"], out["leave"] = ibs < EDGE, ibs > MID
     else:
@@ -55,10 +62,10 @@ def signals(d: pd.DataFrame, kind: str) -> pd.DataFrame:
     return out
 
 
-def trades(d: pd.DataFrame, kind: str, sym: str, every_day: bool = False) -> pd.DataFrame:
+def trades(d: pd.DataFrame, kind: str, sym: str, every_day: bool = False, trend: bool = False) -> pd.DataFrame:
     """Walk the daily candles. Decision at candle i's close → fill at candle i+1's open. every_day: the control
     (enter at every close while flat, same stop and exits)."""
-    s = signals(d, kind)
+    s = signals(d, kind, trend)
     idx = d.index
     rows, pos = [], None
     n = len(d)
@@ -96,7 +103,7 @@ def trades(d: pd.DataFrame, kind: str, sym: str, every_day: bool = False) -> pd.
 
 
 def _want(s: pd.DataFrame, j: int, every_day: bool) -> bool:
-    if not np.isfinite(s.atr.iloc[j]) or not np.isfinite(s.ibs.iloc[j]):
+    if not np.isfinite(s.atr.iloc[j]) or not np.isfinite(s.ibs.iloc[j]) or not bool(s.ok.iloc[j]):
         return False
     return True if every_day else bool(s.enter.iloc[j])
 
@@ -264,10 +271,105 @@ def report(period, a, b, res, per, info) -> str:
     return "\n".join(md) + "\n"
 
 
+# ── Dec 14 2026: the IBS dip with a 200-day trend filter, judged on unseen 2006–2015 ─────────────────────────────
+# research/ibs_swing/PREREGISTRATION_2026-12-14_trend_2006.md
+
+def _pool(data: dict, syms, kind: str, A, B, every_day=False, trend=False) -> tuple[pd.DataFrame, dict]:
+    frames, per = [], {}
+    for s in syms:
+        if s not in data:
+            continue
+        t = trades(data[s], kind, s, every_day=every_day, trend=trend)
+        t = t[(t.entry_time >= A) & (t.entry_time < B)] if len(t) else t
+        frames.append(t)
+        per[s] = t
+    return (pd.concat(frames, ignore_index=True) if frames else pd.DataFrame()), per
+
+
+def _brief(t: pd.DataFrame) -> dict:
+    if not len(t):
+        return {"n": 0}
+    lo, hi = block_ci(t)
+    return {"n": int(len(t)), "win": float((t.R > 0).mean()), "avg": float(t.R.mean()), "lo": lo, "hi": hi}
+
+
+def run_old(root: Path = OLD_EXPORT, seen_root: Path = EXPORT, out: Path = OLD_OUT) -> dict:
+    if (out / "summary.json").exists():
+        raise SystemExit(f"registered: {out} already holds a result; judged once")
+    a, b, split = OLD
+    A, B = pd.Timestamp(a, tz="UTC"), pd.Timestamp(b, tz="UTC")
+    syms = FAMILIES["dip"] + FAMILIES["momentum"]
+    data = {s: d for s in syms if (d := load_daily(s, root)) is not None and len(d) > TREND_N + 30 and d.index[-1] > A}
+    if not any(s in data for s in FAMILIES["dip"]):
+        raise SystemExit(f"no index daily bid/ask in {root}: run ./fx.sh export --name ibs_old_d --gran D --from 2004-01-01 "
+                         "--until 2016-01-01 --symbols NDQ US30 US2000 US500 JP225 XAUUSD")
+    T, per = _pool(data, FAMILIES["dip"], "dip", A, B, trend=True)
+    C, _ = _pool(data, FAMILIES["dip"], "dip", A, B, every_day=True, trend=True)
+    P, per_plain = _pool(data, FAMILIES["dip"], "dip", A, B)
+    res = judge(T, C, split) if len(T) else {"n": 0, "pass": False, "gates": {"at least 100 trades": False}}
+    if len(T):
+        vs = float(T.R.mean() - P.R.mean()) if len(P) else np.nan
+        plo, phi = diff_ci(T, P)
+        res.update(vs_plain=vs, vs_plain_lo=plo, vs_plain_hi=phi, plain=_brief(P))
+        res["gates"]["beats the plain IBS dip rule"] = bool(np.isfinite(vs) and vs > 0)
+        res["pass"] = all(res["gates"].values())
+    info = {}
+    Pc, _ = _pool(data, FAMILIES["dip"], "dip", A, B, every_day=True)
+    info["plain dip rule, 2006–2015"] = _brief(P) | {"control_avg": float(Pc.R.mean()) if len(Pc) else None}
+    for trend in (False, True):
+        G, _ = _pool(data, FAMILIES["momentum"], "momentum", A, B, trend=trend)
+        info[f"gold momentum{' + 200-day filter' if trend else ''}, 2006–2015"] = _brief(G)
+    seen = {s: d for s in FAMILIES["dip"] if (d := load_daily(s, seen_root)) is not None and len(d)}
+    for lbl, (x, y) in (("filtered dip rule, 2016–2020 (author's design years)", ("2016-01-01", "2021-01-01")),
+                        ("filtered dip rule, 2021 → Sep 2026 (seen; suggested the filter)", ("2021-01-01", "2026-10-01"))):
+        X, _ = _pool(seen, FAMILIES["dip"], "dip", pd.Timestamp(x, tz="UTC"), pd.Timestamp(y, tz="UTC"), trend=True)
+        info[lbl] = _brief(X)
+    markets = {s: {"first": str(data[s].index[0].date()), "filtered": _brief(per.get(s, pd.DataFrame())),
+                   "plain": _brief(per_plain.get(s, pd.DataFrame()))} for s in FAMILIES["dip"] if s in data}
+    out.mkdir(parents=True, exist_ok=True)
+    if len(T):
+        T.to_csv(out / "trades.csv.gz", index=False)
+    (out / "summary.json").write_text(json.dumps({"filtered_dip": res, "info": info, "markets": markets}, indent=1, default=str))
+    (out / "report.md").write_text(report_old(res, info, markets, sorted(data)))
+    return res
+
+
+def report_old(r: dict, info: dict, markets: dict, have: list) -> str:
+    f = lambda x, d=3: "—" if x is None or not np.isfinite(x) else f"{x:+.{d}f}"  # noqa: E731
+    md = ["# IBS dip + 200-day trend filter, 2006–2015 (unseen)", "",
+          "Registered Dec 14 2026 before the export (research/ibs_swing/PREREGISTRATION_2026-12-14_trend_2006.md). "
+          "Buy an index day closing in its bottom 20% while above its 200-day average; out on a close in the upper half "
+          "or after 2 days; stop 2.5 × ATR(20). Real OANDA daily bid/ask, financing 5%/yr. Data: " + ", ".join(have) + ".", ""]
+    if not r.get("n"):
+        return "\n".join(md + ["**No filtered trades in 2006–2015.**"]) + "\n"
+    v = "**PASS**" if r["pass"] else "**no** (" + ", ".join(k for k, ok in r["gates"].items() if not ok) + ")"
+    md += ["| | trades | win | avg R (95% range) | 2× costs | halves (split 2011) | control: every day above the 200-day | vs control (95%) | vs the plain rule (95%) |",
+           "|---|---|---|---|---|---|---|---|---|",
+           f"| **filtered dip** {v} | {r['n']} | {r['win']:.0%} | {f(r['avg'])} ({f(r['lo'])} to {f(r['hi'])}) | {f(r['avg_2x'])} | "
+           f"{f(r['halves'][0])} / {f(r['halves'][1])} | {f(r['control_avg'])} ({r['control_n']}) | {f(r['vs_control'])} "
+           f"({f(r['vs_lo'])} to {f(r['vs_hi'])}) | {f(r.get('vs_plain'))} ({f(r.get('vs_plain_lo'))} to {f(r.get('vs_plain_hi'))}) |", "",
+           f"Exits: {r.get('exits')} · avg {r.get('days_held', 0):.1f} days held · financing 0%: {f(r.get('avg_fin0'))}, 10%: {f(r.get('avg_fin10'))}",
+           "", "## Information (never a pass)", "", "| | trades | win | avg R (95% range) |", "|---|---|---|---|"]
+    for k, x in info.items():
+        md.append(f"| {k} | {x.get('n', 0)} | {x['win']:.0%} | {f(x['avg'])} ({f(x['lo'])} to {f(x['hi'])}) |" if x.get("n")
+                  else f"| {k} | 0 | | |")
+    md += ["", "## Each index, 2006–2015", "", "| market | data from | filtered: trades, avg R | plain: trades, avg R |", "|---|---|---|---|"]
+    for s, m in markets.items():
+        a, p = m["filtered"], m["plain"]
+        md.append(f"| {s} | {m['first']} | {a.get('n', 0)}, {f(a.get('avg'))} | {p.get('n', 0)}, {f(p.get('avg'))} |")
+    md += ["", ("**PASS → the filtered IBS dip starts as a paper book in the demo app (rules frozen).**" if r["pass"]
+                else "**Not passed → the IBS swing stays closed.**")]
+    return "\n".join(md) + "\n"
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description="Daily IBS swing (registered Dec 14 2026)")
-    ap.add_argument("--period", choices=tuple(PERIODS), default="seen")
+    ap.add_argument("--period", choices=tuple(PERIODS) + ("old",), default="seen")
     a = ap.parse_args(argv)
+    if a.period == "old":
+        run_old()
+        print((OLD_OUT / "report.md").read_text())
+        return
     run(a.period)
     print((OUT[a.period] / "report.md").read_text())
 

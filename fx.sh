@@ -611,6 +611,13 @@ PY
              BUILDKIT_PROGRESS=plain $DC build fxagents </dev/null >logs/ibstest-build.log 2>&1 || { echo "build failed — see logs/ibstest-build.log"; exit 1; }
              $DC run --rm --no-deps -T -e FX_MODE=sim fxagents nice -n 10 python -m fxagents.ibs_test --period "$p_" </dev/null || exit $?
              [[ -f "$HOME/.ssh/fx_results" ]] && ./fx.sh publish ;;
+  ibsold)    # IBS dip + 200-day trend filter on unseen 2006–2015 (registered Dec 14 2026, research/ibs_swing/…_trend_2006.md).
+             # Needs: ./fx.sh export --name ibs_old_d --gran D --from 2004-01-01 --until 2016-01-01 --symbols NDQ US30 US2000 US500 JP225 XAUUSD
+             # → data/year_test/ibs_old/report.md (judged once)
+             need_env; mkdir -p logs
+             BUILDKIT_PROGRESS=plain $DC build fxagents </dev/null >logs/ibsold-build.log 2>&1 || { echo "build failed — see logs/ibsold-build.log"; exit 1; }
+             $DC run --rm --no-deps -T -e FX_MODE=sim fxagents nice -n 10 python -m fxagents.ibs_test --period old </dev/null || exit $?
+             [[ -f "$HOME/.ssh/fx_results" ]] && ./fx.sh publish ;;
   fxclock)   # three forex trades by the clock, Claude's contest strategy (registered Dec 14 2026, research/fx_clock/) at OANDA's spread.
              # Needs: ./fx.sh export --name fx_m5 --gran M5 --from 2015-06-01 --until 2026-10-01 --symbols USDJPY EURUSD
              # ./fx.sh fxclock [seen|vault] → data/year_test/fx_clock_<period>/report.md
