@@ -107,3 +107,27 @@ def test_same_trades_as_the_registered_test():
     for p, (_, x) in zip(sorted(closed, key=lambda p: pd.Timestamp(p.opened_ts)), ref.sort_values("entry_time").iterrows()):
         assert p.exit_reason == why[x.why]
         assert pd.Timestamp(p.closed_ts).tz_convert("UTC") == x.exit_time + (pd.Timedelta("1min") if x.why == "stop" else pd.Timedelta(0))
+
+
+def test_account_mode_respects_the_account_limits():
+    cfg = copy.deepcopy(CFG)
+    assert cfg["na_mom_account"]["enabled"] and cfg["na_mom_account"]["allow_live"] is False
+    st = LiveState(); st.equity = st.day_start_equity = st.equity_peak = 10_000_000
+    bus = Bus()
+    m1 = ndq_minutes()
+    ctx = Ctx(cfg, bus, st, Store(m1, st), PaperBroker(cfg, st, bus), J(), None, None)
+    tr = NaMomTrader(ctx, on_account=True); tr.start()
+    assert tr.name == "na_mom_trader" and tr.risk_pct == cfg["na_mom_account"]["risk_pct"]
+    st.hold = "held by the owner"
+    c = {"sig": {cp: 0.002 for cp in G.CP_ALL}, "open": 20000.0, "ub": {cp: 1e9 for cp in G.CP_ALL},
+         "lb": {cp: 0.0 for cp in G.CP_ALL}}
+    st.now = pd.Timestamp("2025-03-12 14:00", tz="UTC"); st.last_prices["NDQ"] = 20000.0
+    asyncio.run(tr.enter("NDQ", 1, 600, c, 20010.0, Bar("NDQ", st.now - pd.Timedelta("1min"), 20000, 20001, 19999, 20000, 1)))
+    rej = [s for s in ctx.journal.signals if s["action"] == "rejected"]
+    assert rej and "held by the owner" in rej[0]["why"] and not st.positions
+
+
+def test_risk_control_item():
+    from fxagents import risk_controls as rc
+    assert rc.ITEMS["na_mom"][1] == "na_mom_account" and "na_mom" in rc.BOOK_KEYS
+    assert rc.get(CFG, "na_mom") == CFG["na_mom_account"]["risk_pct"]

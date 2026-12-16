@@ -18,13 +18,14 @@ ITEMS: dict[str, tuple[str, str, str, str]] = {
     "gold_breakout": ("Gold overnight breakout", "gold_breakout_account", "risk_pct", "rules"),
     "h1_trend": ("Gold H1 trend", "h1_trend_account", "risk_pct", "rules"),
     "c10": ("C10 afternoon (NDQ)", "c10_account", "risk_pct", "rules"),
+    "na_mom": ("NDQ noise-band momentum (S1)", "na_mom_account", "risk_pct", "rules"),
     "playbook": ("Playbook strategies", "risk", "risk_per_trade_pct", "playbook"),
     "daily_loss_limit_pct": ("Daily loss limit (halt for the day)", "risk", "daily_loss_limit_pct", "daily_loss_limit_pct"),
     "max_drawdown_pct": ("Drawdown halt (from the peak)", "risk", "max_drawdown_pct", "max_drawdown_pct"),
     "max_margin_pct_per_position": ("Margin per position", "risk", "max_margin_pct_per_position", "max_margin_pct_per_position"),
     "max_margin_pct_total": ("Margin, all positions", "risk", "max_margin_pct_total", "max_margin_pct_total"),
 }
-BOOK_KEYS = ("gold_breakout", "h1_trend", "c10", "playbook")
+BOOK_KEYS = ("gold_breakout", "h1_trend", "c10", "na_mom", "playbook")
 DEFAULT_CEILINGS = {"rules": 0.02, "playbook": 0.01, "daily_loss_limit_pct": 0.05, "max_drawdown_pct": 0.10,
                     "max_margin_pct_per_position": 0.25, "max_margin_pct_total": 0.60}
 

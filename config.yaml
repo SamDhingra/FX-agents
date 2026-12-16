@@ -235,6 +235,16 @@ c10_account:
   risk_pct: 0.005              # the normal 0.5% (Nov 9 2026, Sam; was 0.25%, halved because 2016–2020 wasn't significant)
   allow_live: false            # never on a real-money account unless you set this
 
+# ── Gemini's S1 NDQ noise-band momentum on the account (Dec 16 2026, Sam) ──
+# Same frozen rules as the paper book (shadow.na_mom, agents/na_mom_trader.py), real practice orders inside the account's
+# limits. Passed 2021–Sep 2026 (+0.108R, 685 trades) and 2016–2020 (+0.109R, 603). Shares days with C10 (same side on
+# ~84% of C10's days, often still open at 13:00) — with max_positions_per_symbol 1 the later of the two is skipped.
+na_mom_account:
+  enabled: true
+  symbols: [NDQ]
+  risk_pct: 0.005
+  allow_live: false            # never on a real-money account unless you set this
+
 # ── Gold breakout and gold H1 trend on the account (Nov 9 2026, Sam) ──
 # Same frozen rules as the paper books (shadow.gold_breakout / shadow.h1_vol_trend parameters), real practice orders,
 # inside the account's limits. Evidence: gold breakout passed Oct 2024–Sep 2026 but not the 2021–Sep 2024 holdout and

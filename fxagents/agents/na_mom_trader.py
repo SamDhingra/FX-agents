@@ -14,7 +14,10 @@ Rules (fxagents/contest_gemini.py is the tested version; New York time, mid pric
     short a day. Skipped when the 09:30 open is more than 3% from the previous close or the spread is over 5 bps.
   • stop = entry mid ∓ max(σ × open, 0.35% × open). Out when a later half-hour (to 15:30) closes back inside the band
     (long: below UB; short: above LB), or at 15:58.
-Config (shadow.na_mom): symbols [NDQ], risk_pct. The 14-session history comes from the bar store, or from OANDA when
+Config (shadow.na_mom): symbols [NDQ], risk_pct. On the account too (Dec 16 2026, `na_mom_account.enabled`; real
+money only with `allow_live`): the same frozen rules send real orders at `na_mom_account.risk_pct`, inside the
+account's limits (halt / hold, max open positions, positions per symbol, the index-per-direction cap, the margin
+budget); the stop rests at the broker. The paper book keeps running unchanged. The 14-session history comes from the bar store, or from OANDA when
 the store holds less (the app keeps about 12 days of 1-minute candles).
 """
 from __future__ import annotations
@@ -27,7 +30,7 @@ import pandas as pd
 from ..broker import OrderRejected
 from ..models import Bar, Leg, Position
 from .core import Agent
-from .trading import floor_step, half_spread, qty_rules
+from .trading import account_block, account_margin_cap, floor_step, half_spread, qty_rules
 
 STRATEGY = "na_mom"
 LOOKBACK, K, STOP_SIG, STOP_MIN = 14, 1.25, 1.0, 0.0035
@@ -82,13 +85,20 @@ def day_context(m1: pd.DataFrame, day, tz: str = "America/New_York") -> dict | N
 class NaMomTrader(Agent):
     name = "trader"
 
+    def __init__(self, ctx, on_account: bool = False):
+        super().__init__(ctx)
+        self.on_account = on_account
+        if on_account:
+            self.name = "na_mom_trader"                   # the account already has a "trader"
+            self.log = __import__("logging").getLogger(self.name)
+
     @property
     def risk_pct(self) -> float:
         return float((getattr(self, "_risk_src", None) or {}).get("risk_pct", 0.001))
 
     def start(self):
         super().start()
-        c = (self.cfg.get("shadow") or {}).get(STRATEGY) or {}
+        c = (self.cfg.get("na_mom_account") if self.on_account else (self.cfg.get("shadow") or {}).get(STRATEGY)) or {}
         self.symbols = [s for s in (c.get("symbols") or ["NDQ"]) if s in self.cfg["instruments"]]
         self._risk_src = c
         self.tz = self.cfg["timezone"]
@@ -100,7 +110,8 @@ class NaMomTrader(Agent):
 
     # ── restart ──────────────────────────────────────────────────────────────────────────────────────────────
     def adopt(self):
-        """Re-open a still-open trade from the journal and remember which sides today already took."""
+        """Remember which sides today already took; on paper also re-open a still-open trade from the journal (the
+        account's runtime state restores its own positions)."""
         try:
             rows = [r for r in self.ctx.journal.trades(limit=40, status=None) if r.get("strategy") == STRATEGY]
         except Exception as e:  # noqa: BLE001
@@ -112,7 +123,7 @@ class NaMomTrader(Agent):
             side = 1 if r["side"] == "LONG" else -1
             if opened.tz_convert(self.tz).date() == today:
                 self._took(r["symbol"], today)[side] = True
-            if r.get("status") != "open" or r["symbol"] not in self.symbols \
+            if self.on_account or r.get("status") != "open" or r["symbol"] not in self.symbols \
                     or any(p.id == r["id"] for p in self.state.positions.values()):
                 continue
             entry, stop0 = float(r["entry"]), float(r["initial_stop"])
@@ -237,6 +248,11 @@ class NaMomTrader(Agent):
         mid = self.state.last_prices.get(sym, bar.close)
         hs = half_spread(self.cfg, sym)
         e0 = mid + side * hs
+        if self.on_account:                                # the side the order really fills on
+            qt = await self.ctx.broker.quote(sym)
+            if qt:
+                e0 = qt[1] if side > 0 else qt[0]
+                hs, mid = (qt[1] - qt[0]) / 2, (qt[0] + qt[1]) / 2
         dist = max(STOP_SIG * c["sig"][cp] * c["open"], STOP_MIN * c["open"])
         stop = mid - side * dist
         rec = {"ts": self.now().isoformat(), "symbol": sym, "strategy": STRATEGY, "side": side, "entry": round(e0, 2),
@@ -245,6 +261,10 @@ class NaMomTrader(Agent):
             return self._reject(rec, f"spread {2 * hs:.2f} over 5 bps")
         if not self.state.trading_enabled:
             return self._reject(rec, f"trading halted: {self.state.halt_reason}")
+        if self.on_account:
+            why = account_block(self.cfg, self.state, sym, side)
+            if why:
+                return self._reject(rec, why)
         equity = self.state.equity or await self.ctx.broker.equity()
         if not equity or equity <= 0:
             return self._reject(rec, "equity unknown")
@@ -253,8 +273,13 @@ class NaMomTrader(Agent):
         step, min_u = qty_rules(ic)
         risk = (e0 - stop) * side
         qty = min(floor_step(equity * self.risk_pct / (risk * mult), step), float(ic["max_units"]))
+        if self.on_account:
+            qty = account_margin_cap(self.cfg, self.state, ic, e0, equity, qty, step)
         if qty < min_u:
-            return self._reject(rec, f"{min_u:g} unit(s) exceed the {self.risk_pct:.2%} risk budget")
+            return self._reject(rec, f"{min_u:g} unit(s) exceed the {self.risk_pct:.2%} risk budget or the margin room")
+        q = float(ic.get("tick_size") or 0)
+        if q:
+            stop = round(stop / q) * q
         band = c["ub"][cp] if side > 0 else c["lb"][cp]
         word = "above the upper" if side > 0 else "below the lower"
         pos = Position(sym, side, STRATEGY, stop, stop, risk, 99.0, self.now(), jev_source="none", bias_mode="n/a",
