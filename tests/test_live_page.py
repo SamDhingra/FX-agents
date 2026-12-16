@@ -106,3 +106,19 @@ def test_chart_falls_back_to_oanda_history_and_open_positions():
     assert calls == [("XAU_USD", "M5")] and r["source"] == "OANDA history" and r["bars"]
     assert r["trade"]["status"] == "open" and r["target"] == 3710.0              # 1R target for a playbook cell
     assert [m["kind"] for m in r["marks"]] == ["entry"]
+
+
+def test_desk_projects_stops_from_the_current_price(tmp_path, monkeypatch):
+    """Dec 16 2026 (ChatGPT review): day P&L already contains the open P&L, so the 'if every stop is hit' figure is the
+    loss from the current exit price to the stop (not entry to stop)."""
+    c, ctx, au, so, sm = live_client(tmp_path, monkeypatch)
+    mult = float(ctx.cfg["instruments"]["XAUUSD"]["multiplier"])
+    p = Position("XAUUSD", 1, "gold_breakout", 3680.0, 3680.0, 20.0, 99.0, pd.Timestamp("2026-11-02 09:00", tz=NY))
+    p.add_leg(Leg(2.0, 3700.0, p.opened_ts, "initial"))
+    p.last_price = 3690.0                                       # 10 under water; 10 more to the stop
+    ctx.state.positions[p.id] = p
+    login(c, "sam", "owner password 123", so)
+    row = next(x for x in c.get("/api/live/desk").json()["positions"] if x["id"] == p.id)
+    hs = float((ctx.cfg["shadow"].get("spread") or {}).get("XAUUSD", 0)) / 2
+    assert row["risk_usd"] == round(20 * 2 * mult, 2)
+    assert abs(row["to_stop_usd"] - round((10 - hs) * 2 * mult, 2)) < 0.02 and row["stop_missing"] is False

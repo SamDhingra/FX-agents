@@ -690,6 +690,14 @@ class OandaBroker(Broker):
         units = self._units(sym, qty)
         if Decimal(units) <= 0:
             return None
+        if key == "full" and pos.meta.get("trades"):
+            return await self._place_linked(pos, level, units)
+        # Dec 16 2026 (ChatGPT review): a reduce-only order belongs to the INSTRUMENT, so with another of our positions
+        # on the same symbol and side OANDA may fill it against that one. Then: market-after-touch for this partial.
+        if any(o is not pos and o.symbol == sym and o.side == pos.side and o.status == "open"
+               for o in self.state.positions.values()):
+            log.info("%s: another position on %s — target %s managed by the bot, not resting", pos.id, sym, key)
+            return None
         order = {"type": "LIMIT", "instrument": self.names[sym], "units": f"-{units}" if pos.side > 0 else units,
                  "price": self._px(sym, level), "timeInForce": "GTC", "positionFill": "REDUCE_ONLY"}
         if self.client_ext:
@@ -708,6 +716,38 @@ class OandaBroker(Broker):
         pos.log(self.state.now, "target_placed", key=key, level=tp["level"], qty=tp["qty"])
         return tp
 
+    async def _place_linked(self, pos, level: float, units: str) -> dict | None:
+        """The whole-position target as a TAKE_PROFIT attached to each of this position's own trades (Dec 16 2026):
+        it can only ever close those trades, whatever else is open on the instrument."""
+        sym, price, ids = pos.symbol, self._px(pos.symbol, level), []
+        for t in [t for t in pos.meta.get("trades", []) if t["units"] > 0]:
+            try:
+                body = {"price": price, "timeInForce": "GTC"}
+                if self.client_ext:
+                    body["clientExtensions"] = {"id": f"fxa-{pos.id}-tpfull-{t['id']}", "tag": "fxagents",
+                                                "comment": f"{pos.id} target full"}
+                res = await self.c.req("PUT", self.c.acct(f"/trades/{t['id']}/orders"), json={"takeProfit": body})
+            except OandaError as e:
+                log.warning("%s: target on trade %s at %s not placed (%s) — market-after-touch", sym, t["id"], level, e)
+                ids = []
+                break
+            oid = str((res.get("takeProfitOrderTransaction") or {}).get("id") or "")
+            if not oid:
+                ids = []
+                break
+            ids.append(oid)
+        if not ids:
+            for oid in [x for x in ids]:
+                try:
+                    await self.c.req("PUT", self.c.acct(f"/orders/{oid}/cancel"))
+                except OandaError:
+                    pass
+            return None
+        tp = {"id": ids[0], "ids": ids, "level": float(price), "qty": float(units), "linked": True}
+        pos.meta.setdefault("tp", {})["full"] = tp
+        pos.log(self.state.now, "target_placed", key="full", level=tp["level"], qty=tp["qty"], linked=True)
+        return tp
+
     async def _order_state(self, oid: str) -> str:
         try:
             return (await self.c.req("GET", self.c.acct(f"/orders/{oid}")))["order"].get("state", "UNKNOWN")
@@ -720,13 +760,16 @@ class OandaBroker(Broker):
         """Cancel every resting target of this position (before a market close, after a stop). A reduce-only order
         left behind could otherwise reduce the NEXT position on the instrument."""
         for key, tp in list((pos.meta.get("tp") or {}).items()):
-            try:
-                await self.c.req("PUT", self.c.acct(f"/orders/{tp['id']}/cancel"))
-            except OandaError as e:
-                if e.status not in (404,) and "ORDER_DOESNT_EXIST" not in str(e) and "NOT_FOUND" not in str(e):
-                    log.warning("%s: could not cancel resting target %s (%s)", pos.symbol, tp["id"], e)
-                    continue
-            pos.meta["tp"].pop(key, None)
+            ok = True
+            for oid in (tp.get("ids") or [tp["id"]]):
+                try:
+                    await self.c.req("PUT", self.c.acct(f"/orders/{oid}/cancel"))
+                except OandaError as e:
+                    if e.status not in (404,) and "ORDER_DOESNT_EXIST" not in str(e) and "NOT_FOUND" not in str(e):
+                        log.warning("%s: could not cancel resting target %s (%s)", pos.symbol, oid, e)
+                        ok = False
+            if ok:
+                pos.meta["tp"].pop(key, None)
 
     def _settle_pos(self, pos) -> list:
         return [t for t in pos.meta.get("trades", []) if t["units"] > 1e-9]
@@ -749,7 +792,8 @@ class OandaBroker(Broker):
         tp = (pos.meta.get("tp") or {}).get(key)
         if not tp:
             return "gone"
-        state = await self._order_state(tp["id"])
+        states = [await self._order_state(i) for i in (tp.get("ids") or [tp["id"]])]
+        state = "PENDING" if "PENDING" in states else ("FILLED" if all(x == "FILLED" for x in states) else states[0])
         if state == "PENDING":
             return "pending"
         pos.meta["tp"].pop(key, None)
@@ -967,7 +1011,7 @@ class OandaBroker(Broker):
             cid = ((o.get("clientExtensions") or {}).get("id") or "")
             if not (cid.startswith("fxa-") and "-tp" in cid) or (sym and o.get("instrument") != self.names.get(sym)):
                 continue
-            if cid[4:].rsplit("-", 1)[0] in live:
+            if cid[4:].rsplit("-tp", 1)[0] in live:
                 continue
             try:
                 await self.c.req("PUT", self.c.acct(f"/orders/{o['id']}/cancel"))

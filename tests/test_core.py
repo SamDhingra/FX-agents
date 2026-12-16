@@ -343,3 +343,45 @@ def test_bias_frame_has_no_look_ahead():
         for t in when[::3]:
             part = bias_frame(h1[h1.index + pd.Timedelta("1h") <= t], pd.DatetimeIndex([t]))
             assert part["score"].iloc[0] == full.loc[t, "score"], (seed, t)
+
+
+def test_daily_loss_halt_still_fires_while_paused():
+    """Dec 16 2026 (ChatGPT review): pausing from the dashboard used to switch off the daily-loss / drawdown halt."""
+    from fxagents.agents.core import Ctx
+    from fxagents.agents.ops import MonitorAgent
+
+    class FakeBroker:
+        async def broker_positions(self): return {}
+        async def unprotected(self): return []
+
+    st = LiveState(); st.now = pd.Timestamp("2026-09-28 10:00", tz=TZ)
+    st.equity = st.day_start_equity = st.equity_peak = 100000
+    ctx = Ctx(CFG, Bus(), st, None, FakeBroker(), None, None, None)
+    m = MonitorAgent(ctx); m.start()
+    flat = []
+    ctx.bus.subscribe("flatten_all", lambda why: flat.append(why))
+    asyncio.run(m.on_clock(st.now))
+    st.trading_enabled, st.halt_reason = False, "paused from dashboard"
+    st.equity = 100000 * (1 - CFG["risk"]["daily_loss_limit_pct"]) - 1
+    asyncio.run(m.on_clock(st.now))
+    asyncio.run(m.on_clock(st.now))                       # once only
+    assert len(flat) == 1 and st.halt_reason.startswith("daily loss")
+
+
+def test_a_pause_outlives_the_daily_loss_reset():
+    from fxagents.agents.core import Ctx
+    from fxagents.agents.ops import MonitorAgent
+
+    class FakeBroker:
+        async def broker_positions(self): return {}
+        async def unprotected(self): return []
+
+    st = LiveState(); st.now = pd.Timestamp("2026-09-28 10:00", tz=TZ)
+    st.equity = st.day_start_equity = st.equity_peak = 100000
+    m = MonitorAgent(Ctx(CFG, Bus(), st, None, FakeBroker(), None, None, None)); m.start()
+    asyncio.run(m.on_clock(st.now))
+    st.trading_enabled, st.halt_reason = False, "paused from dashboard"
+    st.equity = 100000 * (1 - CFG["risk"]["daily_loss_limit_pct"]) - 1
+    asyncio.run(m.on_clock(st.now))
+    asyncio.run(m.on_clock(pd.Timestamp("2026-09-28 17:01", tz=TZ)))      # the 17:00 roll
+    assert not st.trading_enabled and st.halt_reason == "paused from dashboard"

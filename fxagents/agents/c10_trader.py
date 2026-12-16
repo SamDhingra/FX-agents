@@ -30,6 +30,7 @@ import pandas as pd
 from ..broker import OrderRejected
 from ..bt import ind
 from ..models import Bar, Leg, Position
+from ..market_calendar import window_block
 from .core import Agent
 from .trading import account_block, account_margin_cap, floor_step, half_spread, qty_rules
 
@@ -193,6 +194,9 @@ class C10Trader(Agent):
         dist = (e0 - stop) * side
         if not self.state.trading_enabled:
             return self._reject(rec, f"trading halted: {self.state.halt_reason}")
+        why = window_block(self.now(), sym, EXIT_MOD)          # a holiday early close: the exit can't happen (Dec 16 2026)
+        if why:
+            return self._reject(rec, why)
         if self.on_account:
             why = self.account_block(sym, side)
             if why:

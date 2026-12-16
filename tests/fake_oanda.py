@@ -89,6 +89,8 @@ class FakeOanda:
                 continue
             left = abs(float(o["units"]))
             for t in sorted(self.open_trades(), key=lambda x: int(x["id"])):
+                if o.get("tradeID") and t["id"] != o["tradeID"]:
+                    continue                                   # a linked take-profit closes only its own trade
                 if t["instrument"] != name or left <= 1e-9:
                     continue
                 cur = float(t["currentUnits"])
@@ -203,6 +205,18 @@ class FakeOanda:
                 return self.ok({"trade": t})
             if parts[1] == "close":
                 return self.close(t, body.get("units", "ALL"))
+            if parts[1] == "orders" and "takeProfit" in body:      # a take-profit linked to this trade
+                tp = body["takeProfit"]
+                if _dp(tp["price"]) > SPECS[t["instrument"]]["displayPrecision"]:
+                    return httpx.Response(400, json={"errorCode": "PRICE_PRECISION_EXCEEDED", "errorMessage": "bad precision"})
+                if t["state"] != "OPEN":
+                    return httpx.Response(404, json={"errorCode": "NO_SUCH_TRADE", "errorMessage": "closed"})
+                oid = str(self._id())
+                self.limits[oid] = {"id": oid, "type": "TAKE_PROFIT", "state": "PENDING", "instrument": t["instrument"],
+                                    "tradeID": t["id"], "units": str(-float(t["currentUnits"])), "price": tp["price"],
+                                    "clientExtensions": tp.get("clientExtensions") or {}}
+                t["takeProfitOrder"] = {"id": oid, "type": "TAKE_PROFIT", "price": tp["price"]}
+                return self.ok({"takeProfitOrderTransaction": {"id": oid, "type": "TAKE_PROFIT_ORDER", "price": tp["price"]}})
             if parts[1] == "orders":
                 sl = body["stopLoss"]
                 if _dp(sl["price"]) > SPECS[t["instrument"]]["displayPrecision"]:

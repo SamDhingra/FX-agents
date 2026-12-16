@@ -100,7 +100,8 @@ async function loadDesk(){
 function gauge(d){
   const a = d.account, cap = a.loss_cap || 0;
   if(!cap) return "";
-  const open = d.positions.reduce((s, p) => s + (p.risk_usd || 0), 0);
+  // loss from the current price to each stop (day P&L already holds the open P&L); entry-to-stop only when no price yet
+  const open = d.positions.reduce((s, p) => s + (p.to_stop_usd != null ? p.to_stop_usd : (p.risk_usd || 0)), 0);
   const pnl = a.day_pnl || 0, span = cap * 2;                       // the track runs −limit … +limit
   const x = v => Math.max(0, Math.min(100, 50 + 50 * v / cap));
   const now = x(pnl), worst = x(pnl - open);
@@ -110,7 +111,7 @@ function gauge(d){
       <span class="risk" style="left:${worst}%;width:${Math.max(0, now - worst)}%"></span>
       <span class="zero"></span><span class="halt"></span><span class="me ${pnl >= 0 ? "u" : "d"}" style="left:${now}%"></span></div>
     <div class="lbl"><span>Halt −${money(cap, 0)}</span><span>0</span><span>+${money(cap, 0)}</span></div>
-    <div class="cap ${over ? "hot" : ""}">${open ? `Open risk ${money(open, 0)}: if every stop is hit, today ends at <b class="${cls(pnl - open)}">${smoney(pnl - open, 0)}</b>${over ? " — past the daily halt" : ""}.` : `Nothing at risk right now.`}</div></div>`;
+    <div class="cap ${over ? "hot" : ""}">${open ? `If every stop is hit from here (−${money(open, 0)}), today ends at <b class="${cls(pnl - open)}">${smoney(pnl - open, 0)}</b>${over ? " — past the daily halt" : ""}.` : `Nothing at risk right now.`}</div></div>`;
 }
 function renderDesk(){
   const d = DESK, a = d.account, el = $("#lv-desk");

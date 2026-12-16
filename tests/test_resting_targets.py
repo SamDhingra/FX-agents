@@ -191,3 +191,45 @@ def test_c10_not_on_a_real_money_account_by_default(monkeypatch):
     import main as M
     src = open(M.__file__).read()
     assert 'cfg["mode"] == "live" and not ca.get("allow_live")' in src
+
+
+def test_full_target_closes_only_its_own_trade_with_another_position_on_the_symbol():
+    """Dec 16 2026 (ChatGPT review): C10's full target used to be a reduce-only order on NDQ, which OANDA fills oldest
+    trade first — with S1 also long NDQ it would have closed S1's trade. Now it is attached to C10's own trade."""
+    cfg, fake, c, st, bus, feed, b = setup()
+    seen = []
+    bus.subscribe("stop_filled", lambda ev: seen.append(ev))
+
+    async def go():
+        await _boot(fake, feed, b)
+        s1 = pos(); s1.strategy = "na_mom"
+        await b.open(s1, 2, 24500)                                   # the older trade
+        st.positions[s1.id] = s1
+        c10 = pos(); c10.strategy = "c10_afternoon"
+        await b.open(c10, 1, 24550)
+        st.positions[c10.id] = c10
+        tp = await b.place_target(c10, 24700.0, 1, "full")
+        partial = await b.place_target(s1, 24600.0, 1, "1")          # another long NDQ is open → not resting
+        fake.touch("NAS100_USD", 24705.0)
+        await bus.publish("clock", st.now)
+        return s1, c10, tp, partial
+    s1, c10, tp, partial = run(go())
+    assert tp["linked"] and fake.limits[tp["id"]]["state"] == "FILLED" and partial is None
+    assert [e["position"] for e in seen] == [c10] and seen[0]["reason"] == "target"
+    s1_trade = fake.trades[s1.meta["trades"][0]["id"]]
+    assert s1_trade["state"] == "OPEN" and float(s1_trade["currentUnits"]) == 2
+
+
+def test_a_live_linked_target_is_not_swept_as_stale():
+    cfg, fake, c, st, bus, feed, b = setup()
+
+    async def go():
+        await _boot(fake, feed, b)
+        p = pos()
+        await b.open(p, 1, 24500)
+        tp = await b.place_target(p, 24600.0, 1, "full")
+        q = pos()
+        await b.open(q, 1, 24510)                                    # a new entry sweeps stale targets
+        return tp
+    tp = run(go())
+    assert fake.limits[tp["id"]]["state"] == "PENDING"
