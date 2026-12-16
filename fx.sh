@@ -625,6 +625,12 @@ PY
              BUILDKIT_PROGRESS=plain $DC build fxagents </dev/null >logs/fxclock-build.log 2>&1 || { echo "build failed — see logs/fxclock-build.log"; exit 1; }
              $DC run --rm --no-deps -T -e FX_MODE=sim fxagents nice -n 10 python -m fxagents.fx_clock_test --period "$p_" </dev/null || exit $?
              [[ -f "$HOME/.ssh/fx_results" ]] && ./fx.sh publish ;;
+  s1c10)     # how much Gemini's S1 (paper book na_mom) and C10 overlap on NDQ — information only (Dec 16 2026)
+             #   ./fx.sh s1c10 → data/year_test/s1_c10_overlap/report.md (needs both gemcontest runs and their 1-minute sets)
+             need_env; mkdir -p logs
+             BUILDKIT_PROGRESS=plain $DC build fxagents </dev/null >logs/s1c10-build.log 2>&1 || { echo "build failed — see logs/s1c10-build.log"; exit 1; }
+             $DC run --rm --no-deps -T -e FX_MODE=sim fxagents nice -n 10 python -m fxagents.s1_c10_overlap </dev/null || exit $?
+             [[ -f "$HOME/.ssh/fx_results" ]] && ./fx.sh publish ;;
   gemcontest) # Gemini's three contest strategies (registered Dec 15 2026, research/contest/gemini/): NDQ noise-band
              # momentum, 6-market daily trend, US2000 opening fade. Needs the 1-minute sets (holdout_m1 + dev_m1; vault:
              # old_m1_idx) and: ./fx.sh export --name tsmom_d --gran D --from 2015-01-01 --until 2026-12-01 --symbols XAUUSD NDQ US2000 JP225 USDJPY WTICO_USD

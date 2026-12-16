@@ -2354,7 +2354,7 @@ function renderAgents(s){
 
 /* ── compare (live vs shadow) ── */
 const MODE_NAMES = {hourly_pick:"hourly pick", setup_first:"setup-first", playbook:"playbook",
-  playbook_regime:"playbook + chop filter", playbook_allhours:"playbook, all hours", playbook_nobias:"playbook, no bias rule", playbook_regime_nobias:"playbook + chop filter, no bias, all hours", playbook_nobias_allhours:"Playbook + no bias, all hours", h1_vol_trend:"gold H1 trend", ema21_rsi55:"EMA21 + RSI 55", gold_breakout:"gold breakout", yen_short:"yen short after the Tokyo fixing"};
+  playbook_regime:"playbook + chop filter", playbook_allhours:"playbook, all hours", playbook_nobias:"playbook, no bias rule", playbook_regime_nobias:"playbook + chop filter, no bias, all hours", playbook_nobias_allhours:"Playbook + no bias, all hours", h1_vol_trend:"gold H1 trend", ema21_rsi55:"EMA21 + RSI 55", gold_breakout:"gold breakout", yen_short:"yen short after the Tokyo fixing", na_mom:"NDQ noise-band momentum"};
 const modeName = m => MODE_NAMES[m] || String(m || "").replace(/_/g, " ");
 const ModeName = m => { const x = modeName(m); return x.charAt(0).toUpperCase() + x.slice(1); };
 let cmpRange = "week", CMP = null, cmpVs = null;
@@ -3017,7 +3017,7 @@ function paintBook(){
 }
 /* a short label for the bottom-bar book tab (≈ 8 characters) */
 const SHORT_BOOK = {playbook:"Playbook", playbook_regime:"Chop", playbook_allhours:"All hrs", playbook_nobias:"No bias", playbook_regime_nobias:"Chop·no bias", playbook_nobias_allhours:"No bias·all hrs",
-  h1_vol_trend:"Gold H1", ema21_rsi55:"EMA21", gold_breakout:"Gold BO", daily_rsi2_adx2:"RSI2", c10_afternoon:"C10", yen_short:"Yen fix", setup_first:"Setup 1st"};
+  h1_vol_trend:"Gold H1", ema21_rsi55:"EMA21", gold_breakout:"Gold BO", daily_rsi2_adx2:"RSI2", c10_afternoon:"C10", yen_short:"Yen fix", na_mom:"NA-MOM", setup_first:"Setup 1st"};
 const shortBook = b => SHORT_BOOK[b] || modeName(b).slice(0, 9);
 function bookButtons(books){
   const sig = books.join(","); if(sig === BOOKS.join(",") && $("#bookBtn").dataset.ready) return;

@@ -353,11 +353,16 @@ shadow:
                                 # +1.31 bps after OANDA's spread) → forward record on paper, the second hurdle
     symbols: [USDJPY]
     risk_pct: 0.005
+  na_mom:                       # Dec 16 2026: Gemini's S1 "noise-area intraday momentum" on NDQ, rules frozen
+                                # (agents/na_mom_trader.py). Contest entry: 2021–Sep 2026 +0.108R (685 trades, 95% +0.023 …
+                                # +0.197), 2016–2020 +0.109R (603) → forward record on paper
+    symbols: [NDQ]
+    risk_pct: 0.005
   c10_afternoon:                # ChatGPT's C10 v2 (morning direction held to 13:00 → continue to 15:45) on paper, rules
                                 # frozen (agents/c10_trader.py); passed 2021–Sep 2026 NDQ, vault +0.082R not significant
     symbols: [NDQ]
     risk_pct: 0.005             # 0.50% of the book's equity at the 1.25-ATR stop (Nov 9 2026, Sam: was 0.10%)
-  modes: [playbook, playbook_allhours, playbook_nobias, playbook_nobias_allhours, h1_vol_trend, ema21_rsi55, gold_breakout, daily_rsi2_adx2, c10_afternoon, yen_short]  # shadow books (Nov 5 2026: the chop filter is gone — the 'Playbook + chop filter' book (playbook_regime) was removed, and the chop + no-bias + all-hours book lost its chop filter and is now playbook_nobias_allhours = bias rule off, entries 20:00 → 15:50, continuing that book's journal (see shadow.db_paths)); playbook_allhours = the playbook with entries 20:00 → 15:50 NY, no session gaps; playbook_nobias = the playbook with the bias rule off (both Oct 29 2026, paper) (overrides `mode`); several run side by side, each with its own journal.
+  modes: [playbook, playbook_allhours, playbook_nobias, playbook_nobias_allhours, h1_vol_trend, ema21_rsi55, gold_breakout, daily_rsi2_adx2, c10_afternoon, yen_short, na_mom]  # shadow books (Nov 5 2026: the chop filter is gone — the 'Playbook + chop filter' book (playbook_regime) was removed, and the chop + no-bias + all-hours book lost its chop filter and is now playbook_nobias_allhours = bias rule off, entries 20:00 → 15:50, continuing that book's journal (see shadow.db_paths)); playbook_allhours = the playbook with entries 20:00 → 15:50 NY, no session gaps; playbook_nobias = the playbook with the bias rule off (both Oct 29 2026, paper) (overrides `mode`); several run side by side, each with its own journal.
                                   # setup_first was dropped in Oct 2026 (−10R over 35 live trades);
                                   # the first keeps db_path / journal_shadow.sqlite, others journal_<mode>.sqlite
   db_paths: {playbook_nobias_allhours: data/journal_playbook_regime_nobias.sqlite}   # Nov 5 2026: renamed book keeps its record
