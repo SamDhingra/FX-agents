@@ -120,3 +120,11 @@ and the trade view. No generic SaaS-card look: this is a trading tool.
 Part A, then B, then C. No filler. If you think nothing can work after costs, say so, and say what data would change
 that.
 ````
+
+## Entries
+
+| assistant | received | strategies | where | status |
+|---|---|---|---|---|
+| Gemini | Dec 15 2026 | S1 NDQ noise-band momentum, S2 6-market daily trend, S3 US2000 opening fade | `research/contest/gemini/` | pre-registered Dec 15 (`PREREGISTRATION_2026-12-15.md`); `./fx.sh gemcontest seen` |
+| ChatGPT | — | | | waiting |
+| Claude | — | | | waiting |

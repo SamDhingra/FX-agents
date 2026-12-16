@@ -625,6 +625,14 @@ PY
              BUILDKIT_PROGRESS=plain $DC build fxagents </dev/null >logs/fxclock-build.log 2>&1 || { echo "build failed — see logs/fxclock-build.log"; exit 1; }
              $DC run --rm --no-deps -T -e FX_MODE=sim fxagents nice -n 10 python -m fxagents.fx_clock_test --period "$p_" </dev/null || exit $?
              [[ -f "$HOME/.ssh/fx_results" ]] && ./fx.sh publish ;;
+  gemcontest) # Gemini's three contest strategies (registered Dec 15 2026, research/contest/gemini/): NDQ noise-band
+             # momentum, 6-market daily trend, US2000 opening fade. Needs the 1-minute sets (holdout_m1 + dev_m1; vault:
+             # old_m1_idx) and: ./fx.sh export --name tsmom_d --gran D --from 2015-01-01 --until 2026-12-01 --symbols XAUUSD NDQ US2000 JP225 USDJPY WTICO_USD
+             # ./fx.sh gemcontest [seen|vault] → data/year_test/gem_contest_<period>/report.md (vault only after a seen pass)
+             need_env; mkdir -p logs; p_="${2:-seen}"
+             BUILDKIT_PROGRESS=plain $DC build fxagents </dev/null >logs/gemcontest-build.log 2>&1 || { echo "build failed — see logs/gemcontest-build.log"; exit 1; }
+             $DC run --rm --no-deps -T -e FX_MODE=sim fxagents nice -n 10 python -m fxagents.contest_gemini --period "$p_" </dev/null || exit $?
+             [[ -f "$HOME/.ssh/fx_results" ]] && ./fx.sh publish ;;
   goldtrail) # trailing stop for the gold overnight breakout (registered Nov 3 2026, research/gold_trail/): paired vs no trail.
              # ./fx.sh goldtrail [seen|vault] → data/year_test/gold_trail_<period>/report.md
              need_env; mkdir -p logs; p_="${2:-seen}"
