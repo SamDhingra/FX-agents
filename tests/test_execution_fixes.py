@@ -665,3 +665,34 @@ def test_F27_restart_with_rate_unavailable_does_not_halt_or_close(tmp_path):
     st2, p = run(go())
     assert st2.trading_enabled and not flat and p.status == "open" and len(fake.open_trades()) == 1
     assert st2.day_start_equity == 10000.0 and store.load()["trading_enabled"]
+
+
+# ── Dec 16 2026: holiday early closes (ChatGPT review) ──────────────────────
+def test_supervisor_flattens_before_a_holiday_early_close():
+    cfg, fake, st, bus, feed, b, sup = _supervised()
+
+    async def go():
+        await feed.qualify(); await b.connect()
+        p = pos()
+        await b.open(p, 2, 24500)
+        st.positions[p.id], st.last_prices["NDQ"] = p, 24500.0
+        assert await sup.tick(pd.Timestamp("2026-12-24 12:30", tz=TZ)) is None and not st.entries_blocked
+        assert await sup.tick(pd.Timestamp("2026-12-24 12:50", tz=TZ)) is None
+        soon = st.entries_blocked                               # 30 min before the 13:15 stop: no new entries
+        ok = await sup.tick(pd.Timestamp("2026-12-24 13:12:10", tz=TZ))
+        return p, ok, soon
+    p, ok, soon = run(go())
+    assert "stops early today at 13:15" in soon
+    assert ok and p.status == "closed" and p.exit_reason == "session_flat" and "13:13" in st.entries_blocked
+    assert run(sup.tick(pd.Timestamp("2026-12-24 17:05", tz=TZ))) is None and not st.entries_blocked
+
+
+def test_market_calendar_and_window_block():
+    from fxagents import market_calendar as mc
+    assert mc.close_minute("2026-12-24", "NDQ") == 13 * 60 + 15 and mc.close_minute("2026-12-24", "XAUUSD") == 13 * 60 + 45
+    assert mc.close_minute("2026-12-25") == 0 and mc.close_minute("2026-12-23") is None
+    t = pd.Timestamp("2026-12-24 13:00", tz=TZ)
+    assert "early close" in mc.window_block(t, "NDQ", 945)          # C10 can't reach 15:45
+    assert mc.window_block(pd.Timestamp("2026-12-23 13:00", tz=TZ), "NDQ", 945) == ""
+    assert mc.window_block(pd.Timestamp("2027-11-26 09:00", tz=TZ), "XAUUSD", 12 * 60) == ""   # gold to 13:45
+    assert not mc.stale("2027-06-01") and mc.stale("2028-01-03")

@@ -23,6 +23,7 @@ from pathlib import Path
 
 from fastapi import HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
+from ..agents.trading import half_spread
 from ..dashboard.jsonsafe import JSONResponse
 
 from .auth import AuthStore, otpauth_uri, store_for
@@ -519,7 +520,13 @@ def desk_data(ctx) -> dict:
         if p.status != "open":
             continue
         mult = float(inst[p.symbol]["multiplier"])
-        pos.append({"id": p.id, "symbol": p.symbol, "side": "LONG" if p.side > 0 else "SHORT", "strategy": p.strategy,
+        # Dec 16 2026 (ChatGPT review): the day P&L already includes each trade's open profit or loss, so the "if every
+        # stop is hit" line takes the loss FROM THE CURRENT PRICE (exit side) to the stop, not from the entry
+        to_stop = None
+        if p.stop and p.last_price:
+            exit_px = p.last_price - p.side * half_spread(cfg, p.symbol)
+            to_stop = round(max(0.0, (exit_px - p.stop) * p.side) * p.open_qty * mult, 2)
+        pos.append({"id": p.id, "to_stop_usd": to_stop, "stop_missing": not p.stop, "symbol": p.symbol, "side": "LONG" if p.side > 0 else "SHORT", "strategy": p.strategy,
                     "qty": p.open_qty, "entry": p.entry, "stop": p.stop, "initial_stop": p.initial_stop,
                     "last": p.last_price, "r_now": _r_now(p), "stage": p.stage, "partial_done": p.partial_done,
                     "opened": p.opened_ts.isoformat() if p.opened_ts is not None else None,

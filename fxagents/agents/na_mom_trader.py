@@ -29,6 +29,7 @@ import pandas as pd
 
 from ..broker import OrderRejected
 from ..models import Bar, Leg, Position
+from ..market_calendar import window_block
 from .core import Agent
 from .trading import account_block, account_margin_cap, floor_step, half_spread, qty_rules
 
@@ -261,6 +262,9 @@ class NaMomTrader(Agent):
             return self._reject(rec, f"spread {2 * hs:.2f} over 5 bps")
         if not self.state.trading_enabled:
             return self._reject(rec, f"trading halted: {self.state.halt_reason}")
+        why = window_block(self.now(), sym, EXIT)          # a holiday early close: the exit can't happen (Dec 16 2026)
+        if why:
+            return self._reject(rec, why)
         if self.on_account:
             why = account_block(self.cfg, self.state, sym, side)
             if why:

@@ -237,14 +237,18 @@ class MonitorAgent(Agent):
             st.day_start_equity = st.equity if st.equity > 0 else 0.0   # unknown → set at the first good reading
             st.realized_today = 0.0
             if st.halt_reason.startswith("daily loss"):
-                st.trading_enabled, st.halt_reason = True, ""
+                was = st.halt_reason.split(" — paused before (", 1)
+                st.trading_enabled, st.halt_reason = (False, was[1].rstrip(")")) if len(was) > 1 else (True, "")
             elif st.halt_reason.startswith("max drawdown") and self.cfg.get("replay"):
                 # backtests only: live, a drawdown halt waits for you; in a replay nobody presses resume,
                 # so restart next day from a new peak and keep the event in the report
                 st.trading_enabled, st.halt_reason = True, ""
                 st.equity_peak = st.equity
         # equity unknown (≤ 0: not read yet, e.g. booted while the FX rate was unavailable) → no kill-switch maths
-        if st.day_start_equity and st.trading_enabled and st.equity > 0:
+        # Dec 16 2026 (ChatGPT review): a dashboard pause / hold stops NEW entries only — the daily-loss and drawdown
+        # halts keep watching open positions (they used to switch off with trading_enabled)
+        risk_halted = st.halt_reason.startswith(("daily loss", "max drawdown"))
+        if st.day_start_equity and not risk_halted and st.equity > 0:
             day_pnl = st.equity - st.day_start_equity
             if day_pnl <= -r["daily_loss_limit_pct"] * st.day_start_equity:
                 await self.kill(f"daily loss limit hit (${day_pnl:,.0f})")
@@ -309,8 +313,9 @@ class MonitorAgent(Agent):
         await self.bus.publish("alert", {"msg": msg, "event": event, "title": "⚠ FX-Agents"})
 
     async def kill(self, why: str):
+        was = "" if self.state.trading_enabled else self.state.halt_reason
         self.state.trading_enabled = False
-        self.state.halt_reason = why
+        self.state.halt_reason = why + (f" — paused before ({was})" if was else "")   # the pause outlives the day roll
         if self.cfg.get("replay"):
             try:
                 self.ctx.journal.learner(str(getattr(self, "_now", "")), f"KILL SWITCH: {why}")

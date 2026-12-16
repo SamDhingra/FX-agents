@@ -25,6 +25,7 @@ import pandas as pd
 from ..astra_cfd import COST_GATE, FOMC, HOLIDAYS, EARLY_CLOSE, H1Ind, h1_initial_stop, h1_trail
 from ..broker import OrderRejected
 from ..models import Bar, Position
+from ..market_calendar import window_block
 from .core import Agent
 from .trading import account_block, account_margin_cap, floor_step, half_spread, qty_rules
 from ..timeutil import tfloor
@@ -122,6 +123,9 @@ class H1VolTrendTrader(Agent):
                "entry": bar.close, "stop": None, "quality": None, "confidence": None}
         if not self.state.trading_enabled:
             return self._reject(rec, f"trading halted: {self.state.halt_reason}")
+        why = window_block(self.now(), sym, 950)          # a holiday early close: the exit can't happen (Dec 16 2026)
+        if why:
+            return self._reject(rec, why)
         if self.on_account:
             why = account_block(self.cfg, self.state, sym, side)
             if why:

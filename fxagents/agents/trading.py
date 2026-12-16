@@ -1156,12 +1156,26 @@ class FlattenSupervisor(Agent):
         self.beat()
         s = self.cfg["sessions"]
         fa = _hm(s["flatten_at"]) * 60
+        label = s["flatten_at"]
         sec = now.hour * 3600 + now.minute * 60 + now.second
+        # Dec 16 2026: on a holiday early close (market_calendar) everything is flat 2 minutes before the earliest stop,
+        # and new entries stop 30 minutes before it — a position can't be closed once the market has stopped
+        from ..market_calendar import close_minute, stale
+        early = close_minute(now.date())
+        if early is not None and early > 0 and (early - 2) * 60 < fa:
+            fa = (early - 2) * 60
+            label = f"{(early - 2) // 60}:{(early - 2) % 60:02d} (holiday early close)"
+            if (early - 30) * 60 <= sec < fa - float(s.get("flatten_buffer_s", 60)):
+                self.state.entries_blocked = f"session flatten soon: market stops early today at {early // 60}:{early % 60:02d}"
+                return None
+        if stale(now.date()) and self.alert_day != ("stale", now.date()):
+            self.alert_day = ("stale", now.date())
+            self.state.alert("warn", "holiday calendar (fxagents/market_calendar.py) has expired — update it")
         if not (fa - float(s.get("flatten_buffer_s", 60)) <= sec < 17 * 3600):
             if self.state.entries_blocked.startswith("session flatten"):
                 self.state.entries_blocked = ""
             return None
-        self.state.entries_blocked = f"session flatten at {s['flatten_at']}"
+        self.state.entries_blocked = f"session flatten at {label}"
         day = now.date()
         if self.flat_day == day:
             return True
@@ -1187,7 +1201,7 @@ class FlattenSupervisor(Agent):
             return True
         if sec >= fa and self.alert_day != day:
             self.alert_day = day
-            msg = f"NOT FLAT at {s['flatten_at']}: {why or 'positions still open'} — still retrying every {self.period:g}s"
+            msg = f"NOT FLAT at {label}: {why or 'positions still open'} — still retrying every {self.period:g}s"
             self.state.alert("error", msg)
             await self.bus.publish("alert", {"msg": msg, "event": "kill_switch", "title": "⚠ FX-Agents"})
         return False
