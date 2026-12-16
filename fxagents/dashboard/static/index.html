@@ -12,7 +12,7 @@
 <meta name="apple-mobile-web-app-title" content="FX-Agents">
 <meta name="mobile-web-app-capable" content="yes">
 <title>FX-Agents · Trading workspace</title>
-<script>(()=>{const d=document.documentElement.dataset;d.theme=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';d.surface='glass';d.accent='iris';d.motion='auto';d.skin='pro';d.theme='dark';d.surface='solid';try{if(!localStorage.getItem('fx-v10')){localStorage.setItem('fx-v10','1');localStorage.setItem('fx-skin','pro');localStorage.setItem('fx-theme','dark');localStorage.setItem('fx-surface','solid')}for(const [key,allowed] of Object.entries({theme:['light','dark'],surface:['glass','solid'],accent:['iris','ocean','amber'],motion:['auto','off'],skin:['classic','ink','mint','carbon','pro','midnight','nord','ocean','rose','dune','paper']})){const v=localStorage.getItem('fx-'+key);if(allowed.includes(v))d[key]=v}}catch(e){}})();</script>
+<script>(()=>{const d=document.documentElement.dataset;d.theme=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';d.surface='glass';d.accent='iris';d.motion='auto';d.skin='volt';d.theme='dark';d.surface='solid';try{if(!localStorage.getItem('fx-v10')){localStorage.setItem('fx-v10','1');localStorage.setItem('fx-skin','pro');localStorage.setItem('fx-theme','dark');localStorage.setItem('fx-surface','solid')}if(!localStorage.getItem('fx-v11')){localStorage.setItem('fx-v11','1');localStorage.setItem('fx-skin','volt');localStorage.setItem('fx-theme','dark');localStorage.setItem('fx-surface','solid')}for(const [key,allowed] of Object.entries({theme:['light','dark'],surface:['glass','solid'],accent:['iris','ocean','amber'],motion:['auto','off'],skin:['classic','ink','mint','carbon','pro','midnight','nord','ocean','rose','dune','paper','volt']})){const v=localStorage.getItem('fx-'+key);if(allowed.includes(v))d[key]=v}}catch(e){}})();</script>
 <style>
 :root{
   color-scheme: dark;
@@ -3993,7 +3993,7 @@ function heroChart(svg, tip, pts){
   const ys = pts.map(p => p.y); let lo = Math.min(...ys), hi = Math.max(...ys); if(hi - lo < 1){ hi += 25; lo -= 25; }
   const x = i => i / (pts.length - 1) * W, y = v => T + (H - T - B) * (1 - (v - lo) / (hi - lo));
   const d = pts.map((p, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(p.y).toFixed(1)}`).join("");
-  const up = pts[pts.length - 1].y >= pts[0].y, col = up ? "var(--up)" : "var(--down)";
+  const up = pts[pts.length - 1].y >= pts[0].y, col = up ? "var(--eq-up, var(--up))" : "var(--down)";
   const iMax = ys.indexOf(Math.max(...ys)), iMin = ys.indexOf(Math.min(...ys));
   svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
   svg.innerHTML = `<defs><linearGradient id="hxg" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="${col}" stop-opacity=".30"/><stop offset="1" stop-color="${col}" stop-opacity="0"/></linearGradient></defs>
@@ -5643,6 +5643,130 @@ Object.assign(SKIN_PRESETS, {midnight:{skin:"midnight", theme:"dark", surface:"s
   syncAppearance();
 })();
 if(location.hash === "#analysis") go("analysis");
+</script>
+<!-- ══ v11 "Volt" (Dec 16 2026, from ChatGPT's desk proposal): graphite + lime, Space Grotesk numbers, segmented risk gauge ══ -->
+<style id="volt">
+@font-face{font-family:"Space Grotesk";src:url("fonts/space-grotesk-700.woff") format("woff");font-weight:600 800;font-display:swap}
+@font-face{font-family:"DM Mono";src:url("fonts/dm-mono-400.woff") format("woff");font-weight:400;font-display:swap}
+:root[data-skin="volt"][data-theme][data-accent]{color-scheme:dark;
+  --bg:#0a0c0f;--bg-2:#0e1115;--card:#121519;--card-2:#171b20;--line:#23282e;--line-2:#34393e;--text:#f4f6f7;--text-2:#c5cad1;--muted:#969fa9;
+  --accent:#b9f96c;--accent-2:#cffb95;--accent-soft:rgb(185 249 108 / .12);--on-accent:#0f1815;
+  --up:#50e4a6;--up-text:#50e4a6;--up-soft:rgb(80 228 166 / .13);--down:#ff7789;--down-text:#ff7789;--down-soft:rgb(255 119 137 / .13);
+  --warn:#f7be5d;--warn-soft:rgb(247 190 93 / .13);--ghost:#b4a0ff;--ghost-soft:rgb(180 160 255 / .14);--book:var(--accent);--book-soft:var(--accent-soft);
+  --radius:18px;--shadow:none;--eq-up:#b9f96c;--glow:0 0 0 1px rgb(185 249 108 / .28),0 0 18px rgb(185 249 108 / .18);
+  --display:"Space Grotesk","Geist",ui-sans-serif,system-ui,sans-serif;--mono:"DM Mono",ui-monospace,monospace}
+:root[data-skin="volt"][data-theme="light"][data-accent]{color-scheme:light;
+  --bg:#eef1f3;--bg-2:#f2f4f6;--card:#ffffff;--card-2:#f6f8fa;--line:#e5eaef;--line-2:#d6dee2;--text:#172023;--text-2:#364349;--muted:#51616c;
+  --accent:#458212;--accent-2:#3a6f0f;--accent-soft:rgb(69 130 18 / .10);--on-accent:#fff;
+  --up:#007e5b;--up-text:#007e5b;--up-soft:#e1f6ee;--down:#c53552;--down-text:#c53552;--down-soft:#ffebef;--warn:#966c01;--warn-soft:rgb(150 108 1 / .10);
+  --eq-up:#458212;--glow:0 0 0 1px rgb(69 130 18 / .25)}
+:root[data-skin="volt"] body{background:var(--bg);letter-spacing:-.012em}
+:root[data-skin="volt"][data-theme="dark"] body{background:radial-gradient(60% 40% at 18% -8%,rgb(185 249 108 / .05),transparent 70%),var(--bg);background-attachment:fixed}
+:root[data-skin="volt"] .card h3,:root[data-skin="volt"] .hhead h3,:root[data-skin="volt"] .lv-card h3{font-family:var(--sans,inherit);font-weight:650;letter-spacing:-.015em}
+:root[data-skin="volt"] #title,:root[data-skin="volt"] .kc b,:root[data-skin="volt"] .kpi .v,:root[data-skin="volt"] .big,:root[data-skin="volt"] .hxv,:root[data-skin="volt"] .brand b{font-family:var(--display);letter-spacing:-.03em}
+:root[data-skin="volt"] #title{font-weight:700}
+:root[data-skin="volt"] #clock,:root[data-skin="volt"] .fi .when,:root[data-skin="volt"] .lv-dec .t{font-family:var(--mono);letter-spacing:0}
+/* shell */
+:root[data-skin="volt"] .v10 aside{background:var(--bg);border-right:1px solid var(--line);box-shadow:none}
+:root[data-skin="volt"] .v10 .logo{background:none;color:var(--accent);font-family:var(--display);font-size:0;position:relative}
+:root[data-skin="volt"] .v10 .logo::before{content:"";position:absolute;inset:4px;background:var(--accent);-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'%3E%3Cpath d='M4 27 15 7h18l-4 7H19l-7 13zm12 0 5-9h7l-5 9z'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'%3E%3Cpath d='M4 27 15 7h18l-4 7H19l-7 13zm12 0 5-9h7l-5 9z'/%3E%3C/svg%3E") center/contain no-repeat}
+:root[data-skin="volt"] .v10 .nav{color:var(--muted);border-radius:12px}
+:root[data-skin="volt"] .v10 .nav:hover{background:var(--card);color:var(--text)}
+:root[data-skin="volt"] .v10 .nav.on{background:var(--card-2);color:var(--text);box-shadow:inset 3px 0 0 var(--accent)}
+:root[data-skin="volt"] .v10 .nav.on svg{color:var(--accent)}
+:root[data-skin="volt"] .v10 .nav-label{color:var(--muted);opacity:.75}
+:root[data-skin="volt"] .top{background:color-mix(in srgb,var(--bg) 86%,transparent);border-bottom:1px solid var(--line);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
+:root[data-skin="volt"] .card,:root[data-skin="volt"] .kc,:root[data-skin="volt"] .hx,:root[data-skin="volt"] .hsec,:root[data-skin="volt"] .lv-card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);box-shadow:none}
+:root[data-skin="volt"] .pcard,:root[data-skin="volt"] .bias,:root[data-skin="volt"] .lv-pos{background:var(--card-2);border-color:var(--line);border-radius:14px}
+:root[data-skin="volt"] .btn,:root[data-skin="volt"] .bookbtn,:root[data-skin="volt"] .lv-btn{background:var(--card-2);border:1px solid var(--line);border-radius:11px;color:var(--text)}
+:root[data-skin="volt"] .btn:hover,:root[data-skin="volt"] .lv-btn:hover{border-color:var(--line-2);background:var(--card)}
+:root[data-skin="volt"] .lv-btn.pri,:root[data-skin="volt"] .btn.pri{background:var(--accent);border-color:var(--accent);color:var(--on-accent);font-weight:600}
+:root[data-skin="volt"] .btn.red,:root[data-skin="volt"] .lv-btn.danger{background:transparent;border-color:color-mix(in srgb,var(--down) 45%,var(--line));color:var(--down)}
+:root[data-skin="volt"] .seg button.on,:root[data-skin="volt"] .fchip.on{background:var(--accent-soft);color:var(--accent);box-shadow:none}
+:root[data-skin="volt"] .pill,:root[data-skin="volt"] .tag{background:var(--accent-soft);color:var(--accent)}
+:root[data-skin="volt"] .chip{background:var(--card-2);border-color:var(--line)}
+:root[data-skin="volt"] .kc .kh svg{color:var(--muted)}
+:root[data-skin="volt"] .kc b{font-size:30px;font-weight:700}
+:root[data-skin="volt"] .dec{color:var(--muted);font-weight:600}
+:root[data-skin="volt"] .tabbar{background:color-mix(in srgb,var(--card) 92%,transparent);border:1px solid var(--line);border-radius:20px;backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px)}
+:root[data-skin="volt"] .tabbar .on,:root[data-skin="volt"] .tabbar [aria-current]{color:var(--accent)}
+:root[data-skin="volt"] input[type=range]{accent-color:var(--accent)}
+:root[data-skin="volt"] :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.sample-volt{background:linear-gradient(135deg,#0a0c0f,#171b20)}.sample-volt i{background:#121519!important}.sample-volt b{background:#b9f96c!important;border-color:#cffb95!important}.sample-volt em{background:linear-gradient(160deg,transparent 50%,#b9f96c 51%,transparent 56%),#121519!important;border-color:#23282e!important}
+/* segmented limit gauge (shared by the practice overview and the live desk) */
+.vg{display:grid;justify-items:center;gap:6px;margin:4px auto 2px;max-width:260px}
+@media (max-width:560px){.vg{max-width:220px}}
+.vg svg{width:100%;height:auto;overflow:visible}
+.vg .vgn{font-family:var(--display);font-weight:700;font-size:40px;letter-spacing:-.04em;fill:var(--text)}
+.vg .vgp{font-family:var(--display);font-weight:600;font-size:18px;fill:var(--text-2)}
+.vg .vgl{font-size:13px;fill:var(--muted)}
+.vg .vge{font-size:11.5px;fill:var(--muted)}
+.vg .vgs{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:9px;font-size:12.5px;font-weight:600;margin-top:-22px}
+.vg .vgs.y{background:var(--up-soft);color:var(--up)}.vg .vgs.w{background:var(--warn-soft);color:var(--warn)}.vg .vgs.n{background:var(--down-soft);color:var(--down)}
+.vrows{display:grid;gap:10px;margin-top:12px;font-size:14px}
+.vrows div{display:flex;justify-content:space-between;gap:10px}.vrows span{color:var(--text-2)}.vrows b{font-variant-numeric:tabular-nums}
+.vrows .tot{border-top:1px solid var(--line);padding-top:12px;margin-top:2px}.vrows .tot b{font-family:var(--display);font-size:20px}
+@media (prefers-reduced-motion:no-preference){.vg .tk.on{transition:fill .5s}}
+</style>
+<script>
+/* Volt: default once (fx-v11), selectable in Appearance, light/dark inside it; shared gauge + quiet decimals */
+(() => {
+  const d = document.documentElement.dataset;
+  SKIN_PRESETS.volt = {skin:"volt", theme:"dark", surface:"solid"};
+  const box = $(".theme-presets");
+  if(box && !box.querySelector('[data-preset="volt"]')){
+    box.insertAdjacentHTML("afterbegin", `<button type="button" class="theme-preset" data-preset="volt" aria-pressed="false"><span class="theme-sample sample-volt" aria-hidden="true"><i></i><b></b><em></em></span><strong>Volt</strong><small>Graphite · lime · default</small></button>`);
+    box.querySelector('[data-preset="volt"]').onclick = () => setAppearance({...SKIN_PRESETS.volt, theme:d.skin === "volt" ? d.theme : "dark"});
+  }
+  const _sync = syncAppearance;
+  syncAppearance = function(){ _sync(); if(d.skin === "volt") $$("[data-preset]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.preset === "volt"))); };
+  const _theme = $("#theme").onclick;
+  $("#theme").onclick = () => d.skin === "volt" ? setAppearance({theme:d.theme === "dark" ? "light" : "dark"}) : _theme();
+  syncAppearance();
+  /* quiet decimals on the big equity figure */
+  const eq = $("#equityValue");
+  if(eq) new MutationObserver(() => { const t = eq.textContent, m = t.match(/^(.*)(\.\d{2})$/);
+    if(m && !eq.querySelector(".dec")) eq.innerHTML = `${esc(m[1])}<span class="dec">${m[2]}</span>`; }).observe(eq, {childList:true, characterData:true, subtree:true});
+})();
+/* frac = share of the limit used (0…1+). opts: label, status (y|w|n), statusText */
+window.voltGauge = function(frac, opts = {}){
+  const N = 54, cx = 130, cy = 122, r1 = 112, r0 = 88, a0 = 135, sweep = 270;
+  const f = Math.max(0, Math.min(1, frac || 0)), on = Math.round(f * N);
+  const col = f >= .85 ? "var(--down)" : f >= .6 ? "var(--warn)" : "var(--accent)";
+  const P = (a, r) => { const t = a * Math.PI / 180; return [cx + r * Math.cos(t), cy + r * Math.sin(t)].map(v => v.toFixed(1)); };
+  let ticks = "", dots = "";
+  for(let i = 0; i < N; i++){
+    const a = a0 + sweep * (i + .5) / N, [x1, y1] = P(a, r0), [x2, y2] = P(a, r1), lit = i < on;
+    ticks += `<line class="tk${lit ? " on" : ""}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${lit ? col : "var(--line-2)"}" stroke-width="4.2" stroke-linecap="round" opacity="${lit ? (.55 + .45 * i / Math.max(1, on)).toFixed(2) : .55}"/>`;
+  }
+  for(let i = 0; i <= 36; i++){ const [x, y] = P(a0 + sweep * i / 36, r0 - 12); dots += `<circle cx="${x}" cy="${y}" r="${i % 9 ? 1 : 1.6}" fill="var(--muted)" opacity=".55"/>`; }
+  const [kx, ky] = P(a0 + sweep * Math.max(.004, f), r1 + 2);
+  const [lx, ly] = P(a0, r1 + 14), [hx, hy] = P(a0 + sweep, r1 + 14);
+  const pctTxt = (Math.max(0, frac || 0) * 100).toFixed(1);
+  const st = opts.status || (f >= .85 ? "n" : f >= .6 ? "w" : "y"), stT = opts.statusText || (frac >= 1 ? "Past the limit" : st === "y" ? "Within limit" : st === "w" ? "Getting close" : "Near the limit");
+  return `<div class="vg" role="img" aria-label="${esc(opts.label || "Limit used")}: ${pctTxt}%">
+    <svg viewBox="0 0 260 214" aria-hidden="true">${ticks}${dots}<circle cx="${kx}" cy="${ky}" r="5" fill="${col}" stroke="var(--card)" stroke-width="2.5"/>
+      <text x="${cx}" y="${cy + 6}" text-anchor="middle"><tspan class="vgn">${pctTxt}</tspan><tspan class="vgp" dx="3">%</tspan></text>
+      <text class="vgl" x="${cx}" y="${cy + 32}" text-anchor="middle">${esc(opts.label || "Limit used")}</text>
+      <text class="vge" x="${lx}" y="${+ly + 4}" text-anchor="middle">0%</text><text class="vge" x="${hx}" y="${+hy + 4}" text-anchor="middle">100%</text></svg>
+    <span class="vgs ${st}">${esc(stT)}</span></div>`;
+};
+/* the practice overview's loss-budget card in the Volt style */
+(() => {
+  const _fuel = renderFuel;
+  renderFuel = function(s){
+    if(document.documentElement.dataset.skin !== "volt") return _fuel(s);
+    const el = $("#fuel"); if(!el) return;
+    const F = NOW && NOW.fuel; if(!F || !F.budget){ el.innerHTML = `<div class="empty">Waiting for account data…</div>`; return; }
+    const used = Math.max(0, F.used || 0) / F.budget, dd = F.dd_now_pct || 0, ddw = Math.min(100, dd / F.dd_limit_pct * 100);
+    el.innerHTML = voltGauge(used, {label:"Daily loss used"}) + `<div class="vrows">
+      <div><span>Daily loss limit</span><b>${money(F.budget, 2)}</b></div><div><span>Lost today</span><b>${money(-(F.used || 0), 2)}</b></div>
+      <div><span>Drawdown from peak</span><b>${(dd * 100).toFixed(2)}% of ${(F.dd_limit_pct * 100).toFixed(0)}%</b></div>
+      <div class="ddbar"><i style="width:${ddw}%;background:${ddw > 66 ? "var(--down)" : ddw > 33 ? "var(--warn)" : "var(--accent)"}"></i></div>
+      <div class="tot"><span>Left today</span><b class="${F.budget - F.used > 0 ? "up" : "down"}">${money(Math.max(0, F.budget - F.used), 2)}</b></div></div>
+      ${F.blackout ? `<div class="tag" style="color:var(--warn)">News blackout: ${esc(F.blackout.title)}</div>` : ""}`;
+  };
+})();
 </script>
 </body>
 </html>

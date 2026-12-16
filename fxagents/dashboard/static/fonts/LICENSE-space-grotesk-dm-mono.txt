@@ -1,0 +1,4 @@
+space-grotesk-700.woff — Space Grotesk Bold, Copyright 2020 The Space Grotesk Project Authors (Florian Karsten).
+dm-mono-400.woff — DM Mono Regular, Copyright 2020 The DM Mono Project Authors (Colophon Foundry).
+Both are licensed under the SIL Open Font License, Version 1.1 (https://openfontlicense.org).
+These are Latin-1 subsets, taken from the ChatGPT dashboard proposal of Dec 16 2026, which embedded them.
