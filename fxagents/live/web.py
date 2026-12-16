@@ -611,6 +611,37 @@ def position_plan(ctx, p, now: pd.Timestamp) -> dict:
                             ("session flatten" if dl == flat else "strategy exit time")}
 
 
+# ChatGPT gold review (Dec 16 2026, Oct 2024–Sep 2026, the 223 breakouts in profit at 07:00 NY): how often the whole
+# gain was given back by 08:30, by the gain measured in 5-minute ATRs. Description, not a rule.
+GAIN_BANDS = ((1.7, "fragile — about 4 in 5 such gains were given back"),
+              (3.2, "about half of such gains were given back"),
+              (5.9, "about 1 in 6 such gains were given back"),
+              (float("inf"), "rarely given back — about 1 in 25"))
+
+
+def gain_in_ranges(ctx, p) -> dict | None:
+    """The open gain as a multiple of gold's average 5-minute range (ATR 14 of completed 5-minute mid candles)."""
+    from ..indicators import resample_ohlc
+    try:
+        m1 = ctx.store.m1(p.symbol)
+    except Exception:  # noqa: BLE001
+        return None
+    if m1 is None or len(m1) < 15 * 5 or not p.last_price:
+        return None
+    b = resample_ohlc(m1.iloc[-400:], "5min").iloc[:-1]           # completed candles only
+    if len(b) < 15:
+        return None
+    pc = b.close.shift(1)
+    tr = pd.concat([b.high - b.low, (b.high - pc).abs(), (b.low - pc).abs()], axis=1).max(axis=1)
+    atr = float(tr.iloc[-14:].mean())
+    if not atr > 0:
+        return None
+    gain = (p.last_price - p.side * half_spread(ctx.cfg, p.symbol) - p.avg_entry) * p.side
+    x = gain / atr
+    band = next(t for lim, t in GAIN_BANDS if x < lim) if x > 0 else "no open gain"
+    return {"x": round(x, 2), "atr": round(atr, 3), "band": band}
+
+
 def desk_extras(ctx, rows: list[dict], day_pnl: float, loss_cap: float, news: list) -> dict:
     """Dec 16 2026 (Gemini + ChatGPT dashboard reviews): a status line, warnings per trade, the next decisions, and
     the room left if every stop is hit — all from the server, so every screen shows the same numbers."""
@@ -644,6 +675,8 @@ def desk_extras(ctx, rows: list[dict], day_pnl: float, loss_cap: float, news: li
         if r.get("stop") and r.get("initial_stop") and (r["stop"] - r["entry"]) * p.side > 0:
             hz.append(("y", "stop in profit"))
         r["hazards"] = [{"level": a, "text": b} for a, b in hz]
+        if str(p.strategy or "").startswith("gold_breakout"):
+            r["gain_atr"] = gain_in_ranges(ctx, p)
         decisions.append({"min": plan["deadline_min"], "time": plan["deadline"], "kind": "exit",
                           "text": f"{r['symbol']} {r['side'].lower()}: {plan['deadline_why']}"})
     early = close_minute(now.date())

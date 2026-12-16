@@ -153,3 +153,20 @@ def test_desk_plans_warnings_decisions_and_room(tmp_path, monkeypatch):
     cap = ctx.cfg["risk"]["daily_loss_limit_pct"] * 100000
     assert abs(b["room_usd"] - (cap + 0 - b["to_stop_usd"])) < 0.02
     assert d["status"]["env"] == "LIVE" and 5 <= d["status"]["sync_age_s"] <= 30
+
+
+def test_gold_breakout_gain_in_five_minute_ranges(tmp_path, monkeypatch):
+    from fxagents.live.web import gain_in_ranges
+    c, ctx, au, so, sm = live_client(tmp_path, monkeypatch)
+    idx = pd.date_range("2026-12-15 06:00", periods=200, freq="1min", tz=NY)
+    m1 = pd.DataFrame({"open": 3700.0, "high": 3701.0, "low": 3699.0, "close": 3700.0, "volume": 1.0}, index=idx)
+    ctx.store = SimpleNamespace(m1=lambda s: m1)                 # every 5-min candle spans 2.0 → ATR 2.0
+    p = Position("XAUUSD", 1, "gold_breakout", 3660.0, 3660.0, 37.0, 99.0, idx[0])
+    p.add_leg(Leg(1.0, 3690.0, idx[0], "initial")); p.last_price = 3700.0
+    hs = float((ctx.cfg["shadow"].get("spread") or {}).get("XAUUSD", 0)) / 2
+    g = gain_in_ranges(ctx, p)
+    assert g["atr"] == 2.0 and abs(g["x"] - (10 - hs) / 2) < 0.01 and "1 in 6" in g["band"]
+    p.last_price = 3705.0
+    assert "1 in 25" in gain_in_ranges(ctx, p)["band"]
+    p.last_price = 3692.0
+    assert "fragile" in gain_in_ranges(ctx, p)["band"]

@@ -224,6 +224,7 @@ function posCard(p){
       <span class="mut sub">${E(stratLabel(p.strategy))} · ${ago(p.opened)} ago · at risk ${money(p.risk_usd, 0)}</span></div>
     ${(p.hazards || []).length ? `<div class="lv-hz">${p.hazards.map(h => `<span class="hz-${E(h.level)}">${E(h.text)}</span>`).join("")}</div>` : ""}
     ${rail(p)}
+    ${p.gain_atr ? `<div class="lv-plan"><b class="num">${p.gain_atr.x > 0 ? p.gain_atr.x.toFixed(1) + "×" : "—"}</b> <span class="mut">gold's 5-min range in profit (${E(fmt(p.gain_atr.atr, 2))}) · ${E(p.gain_atr.band)}${p.gain_atr.x > 0 ? " by 08:30 NY in 2024–26" : ""}</span></div>` : ""}
     ${p.plan ? `<div class="lv-plan mut">Out: ${E(p.plan)}${p.target != null ? ` · target ${E(fmt2(p.symbol)(p.target))} ${E(p.target_how || "")}` : ""} · by <b class="num">${E(p.deadline)}</b> NY <span title="${E(p.deadline_why)}">(${E(p.deadline_why)})</span></div>` : ""}
     ${p.pending_close ? `<div class="lv-msg down">Close pending at OANDA (${E(p.pending_close)}) — retrying every bar</div>` : ""}
     <div class="lv-acts">

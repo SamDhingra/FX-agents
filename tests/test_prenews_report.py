@@ -19,3 +19,16 @@ def test_pairs_with_the_paper_trade_of_the_same_day():
              {"symbol": "XAUUSD", "side": "SHORT", "opened": "2026-12-01T07:01:00-05:00", "r_multiple": 0.5}]
     assert pair(acc, paper)["r_multiple"] == 1.8
     assert pair({**acc, "opened": "2026-12-03T07:00:00-05:00"}, paper) is None
+
+
+def test_counts_entries_skipped_for_news(tmp_path):
+    import pandas as pd
+    from fxagents.journal import Journal
+    from fxagents.prenews_report import _signal_counts
+    j = Journal(str(tmp_path / "j.sqlite"))
+    now = pd.Timestamp.now(tz="UTC")
+    for action, why in (("taken", "qty 1"), ("rejected", "news blackout: CPI"), ("rejected", "max open positions")):
+        j.add_signal({"ts": now.isoformat(), "symbol": "XAUUSD", "strategy": "gold_breakout", "side": 1, "entry": 1.0,
+                      "stop": 0.9, "action": action, "why": why, "quality": None, "confidence": None})
+    c = _signal_counts(str(tmp_path / "j.sqlite"), "gold_breakout", now - pd.Timedelta(days=1))
+    assert c == {"taken": 1, "news": 1, "other": 1}
