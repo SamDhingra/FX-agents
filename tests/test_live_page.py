@@ -170,3 +170,17 @@ def test_gold_breakout_gain_in_five_minute_ranges(tmp_path, monkeypatch):
     assert "1 in 25" in gain_in_ranges(ctx, p)["band"]
     p.last_price = 3692.0
     assert "fragile" in gain_in_ranges(ctx, p)["band"]
+
+
+def test_desk_sends_each_trade_a_trend_line_and_the_new_fonts_are_served(tmp_path, monkeypatch):
+    from fxagents.live.web import spark
+    c, ctx, au, so, sm = live_client(tmp_path, monkeypatch)
+    idx = pd.date_range("2026-12-15 09:00", periods=300, freq="1min", tz=NY)
+    m1 = pd.DataFrame({"open": 1.0, "high": 1.0, "low": 1.0, "close": np.arange(300.0), "volume": 1.0}, index=idx)
+    ctx.store = SimpleNamespace(m1=lambda s: m1)
+    p = Position("NDQ", 1, "na_mom", 1.0, 1.0, 1.0, 99.0, idx[100])
+    v = spark(ctx, p)
+    assert len(v) == 48 and v[0] == 100.0 and v[-1] == 299.0
+    login(c, "sam", "owner password 123", so)
+    assert c.get("/fonts/space-grotesk-700.woff").status_code == 200
+    assert c.get("/fonts/nope.woff").status_code == 404

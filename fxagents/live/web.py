@@ -642,6 +642,20 @@ def gain_in_ranges(ctx, p) -> dict | None:
     return {"x": round(x, 2), "atr": round(atr, 3), "band": band}
 
 
+def spark(ctx, p, n: int = 48) -> list[float]:
+    """The trade's 1-minute closes since entry, at most n points (the desk's trend line)."""
+    try:
+        m1 = ctx.store.m1(p.symbol)
+        seg = m1[m1.index >= pd.Timestamp(p.opened_ts).floor("min")].close if p.opened_ts is not None else m1.close.iloc[-n:]
+    except Exception:  # noqa: BLE001
+        return []
+    v = [float(x) for x in seg.to_numpy()[-600:]]
+    if len(v) > n:
+        step = len(v) / n
+        v = [v[int(i * step)] for i in range(n - 1)] + [v[-1]]
+    return [round(x, 5) for x in v]
+
+
 def desk_extras(ctx, rows: list[dict], day_pnl: float, loss_cap: float, news: list) -> dict:
     """Dec 16 2026 (Gemini + ChatGPT dashboard reviews): a status line, warnings per trade, the next decisions, and
     the room left if every stop is hit — all from the server, so every screen shows the same numbers."""
@@ -677,6 +691,7 @@ def desk_extras(ctx, rows: list[dict], day_pnl: float, loss_cap: float, news: li
         r["hazards"] = [{"level": a, "text": b} for a, b in hz]
         if str(p.strategy or "").startswith("gold_breakout"):
             r["gain_atr"] = gain_in_ranges(ctx, p)
+        r["spark"] = spark(ctx, p)
         decisions.append({"min": plan["deadline_min"], "time": plan["deadline"], "kind": "exit",
                           "text": f"{r['symbol']} {r['side'].lower()}: {plan['deadline_why']}"})
     early = close_minute(now.date())

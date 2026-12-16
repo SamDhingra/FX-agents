@@ -443,6 +443,15 @@ def build_app(ctx) -> FastAPI:
         return FileResponse(STATIC / "fonts" / f"{name}.woff2", media_type="font/woff2",
                             headers={"Cache-Control": "public, max-age=2592000, immutable"})
 
+    @app.get("/fonts/{name}.woff")
+    async def font_woff(name: str):
+        """Dec 16 2026 (Volt theme): Space Grotesk 700 for headings and big numbers, DM Mono for times (OFL)."""
+        from fastapi.responses import FileResponse
+        if name not in ("space-grotesk-700", "dm-mono-400"):
+            raise HTTPException(404)
+        return FileResponse(STATIC / "fonts" / f"{name}.woff", media_type="font/woff",
+                            headers={"Cache-Control": "public, max-age=2592000, immutable"})
+
     @app.get("/{name}.png")
     async def icon(name: str):
         from fastapi.responses import FileResponse

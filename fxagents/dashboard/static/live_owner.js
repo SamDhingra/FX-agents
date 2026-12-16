@@ -127,6 +127,14 @@ async function loadDesk(){
 function gauge(d){
   const a = d.account, cap = a.loss_cap || 0;
   if(!cap) return "";
+  if(window.voltGauge && document.documentElement.dataset.skin === "volt"){
+    /* Dec 16 2026 (ChatGPT desk proposal): share of the daily limit used if every stop is hit from here */
+    const toStop = d.buffer ? d.buffer.to_stop_usd : 0, atStops = (a.day_pnl || 0) - toStop, room = d.buffer ? d.buffer.room_usd : cap + atStops;
+    const unk = d.buffer && d.buffer.unknown;
+    return `<div class="ck-vg">${voltGauge(Math.max(0, -atStops) / cap, unk ? {label:"Limit used at stops", status:"n", statusText:"A stop is missing"} : {label:"Limit used at stops"})}
+      <div class="vrows"><div><span>Daily loss limit</span><b>${money(cap, 2)}</b></div><div><span>Day P&amp;L at stops</span><b class="${cls(atStops)}">${smoney(atStops, 2)}</b></div>
+      <div class="tot"><span>Room at stops</span><b class="${room < 0 ? "down" : "acc"}">${smoney(room, 2)}</b></div></div></div>`;
+  }
   // loss from the current price to each stop (day P&L already holds the open P&L) — the server's figure
   const open = d.buffer ? d.buffer.to_stop_usd : d.positions.reduce((s, p) => s + (p.to_stop_usd != null ? p.to_stop_usd : (p.risk_usd || 0)), 0);
   const pnl = a.day_pnl || 0, span = cap * 2;                       // the track runs −limit … +limit
@@ -175,7 +183,7 @@ function renderDesk(){
   const side = `<div class="lv-card"><h3>Next decisions <span class="sp"></span><span class="mut" style="font-weight:500;font-size:12px">New York</span></h3><div class="lv-list">${dec || `<div class="mut">Nothing scheduled.</div>`}</div></div>
     <div class="lv-card"><h3>Before the next trade</h3>${checklist(d)}</div>
     <div class="lv-card"><h3>Books on this account <span class="sp"></span><button class="lv-link" data-go="risk">Risk</button></h3><div class="lv-list">${books || `<div class="mut">—</div>`}</div></div>`;
-  const setups = `<div class="lv-card s7"><h3>What the bot saw <span class="sp"></span><span class="mut" style="font-weight:500;font-size:12px">latest first</span></h3><div class="lv-list">${
+  const setups = `<div class="lv-card s7"><h3>What the bot saw <span class="sp"></span><span class="mut" style="font-weight:500;font-size:12px">latest first</span></h3><div class="lv-list lv-tl">${
     d.signals.filter(s => !HIDE.has(s.symbol)).sort((x, y) => String(y.ts).localeCompare(String(x.ts))).slice(0, 10).map(s => `<div class="lv-row">
       <span class="lv-dot ${s.action === "taken" ? "u" : s.action === "rejected" ? "d" : ""}"></span><span class="num mut">${E(hm(s.ts))}</span><b>${E(symName(s.symbol))}</b>
       <span class="grow"><span>${E(stratLabel(s.strategy))}</span> <span class="mut" title="${E(s.why || "")}">${s.action === "taken" ? "taken" : E(s.why || s.action)}</span></span></div>`).join("") || `<div class="mut">No setups yet today.</div>`}</div></div>`;
@@ -215,11 +223,20 @@ function preview(p, f){
   if(b.unknown || b.room_usd == null) return `Banking ${f * 100}% removes about ${money(cut, 0)} of loss-to-stop.`;
   return `Banking ${f * 100}% now: loss if every stop is hit falls from ${money(b.to_stop_usd, 0)} to ${money(b.to_stop_usd - cut, 0)}; room before the daily limit goes from <b class="${cls(b.room_usd)}">${smoney(b.room_usd, 0)}</b> to <b class="${cls(b.room_usd + cut)}">${smoney(b.room_usd + cut, 0)}</b> (before spread and slippage).`;
 }
+const AV = {XAUUSD:["AU", "gold"], NDQ:["N", "ndq"], US30:["DJ", "dj"], US2000:["RT", "rt"], USDJPY:["¥", "jpy"]};
+const avatar = s => { const a = AV[s] || [String(s).slice(0, 2), "x"]; return `<span class="lv-av av-${a[1]}" aria-hidden="true">${E(a[0])}</span>`; };
+function sparkSvg(v, up){
+  if(!v || v.length < 2) return "";
+  const lo = Math.min(...v), hi = Math.max(...v), sp = (hi - lo) || 1, W = 96, H = 28;
+  const pts = v.map((y, i) => `${(i / (v.length - 1) * W).toFixed(1)},${(H - 2 - (y - lo) / sp * (H - 4)).toFixed(1)}`).join(" ");
+  const c = up ? "var(--up)" : "var(--down)";
+  return `<svg class="lv-spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><polyline points="0,${H} ${pts} ${W},${H}" fill="${c}" opacity=".12" stroke="none"/><polyline points="${pts}" fill="none" stroke="${c}" stroke-width="1.6" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg>`;
+}
 function posCard(p){
   const k = id => armed[p.id + ":" + id];
   const beDone = (p.be - p.stop) * (p.side === "LONG" ? 1 : -1) <= 0;
   return `<div class="lv-pos" data-id="${E(p.id)}">
-    <div class="hd"><span class="side ${p.side[0]}">${p.side}</span><b>${E(symName(p.symbol))}</b>
+    <div class="hd">${avatar(p.symbol)}<span class="side ${p.side[0]}">${p.side === "LONG" ? "↗" : "↘"} ${p.side === "LONG" ? "Long" : "Short"}</span><b>${E(symName(p.symbol))}</b>${sparkSvg(p.spark, (p.unrealized || 0) >= 0)}
       <span class="rnow"><span class="num ${cls(p.unrealized)}">${smoney(p.unrealized, 2)}</span><small class="num ${cls(p.r_now)}">${p.r_now == null ? "—" : R(p.r_now)}</small></span>
       <span class="mut sub">${E(stratLabel(p.strategy))} · ${ago(p.opened)} ago · at risk ${money(p.risk_usd, 0)}</span></div>
     ${(p.hazards || []).length ? `<div class="lv-hz">${p.hazards.map(h => `<span class="hz-${E(h.level)}">${E(h.text)}</span>`).join("")}</div>` : ""}
@@ -376,13 +393,15 @@ async function loadRisk(){
       <div class="lv-msg" data-m></div></div>`;
   };
   const chips = (r.strategies || []).map(s => `<span class="lv-chip ${s.cells.length ? "on" : "off"}" title="${E(s.cells.join(", ") || "no cell in the live playbook: it won't trade")}">${E(symName(s.symbol))} ${E(s.setup)}${s.tf !== "any" ? " " + E(s.tf.replace("min", "m")) : ""}${s.cells.length ? "" : " · not trading"}</span>`).join("");
-  $("#lv-risk").innerHTML = `<div class="lv-card s7"><h3>Risk per trade <span class="sp"></span><span class="mut num" style="font-weight:500;font-size:12px">balance ${money(r.equity, 2)}</span></h3>
+  let D = null; try{ D = await J("api/live/desk"); }catch(e){}
+  $("#lv-risk").innerHTML = simCards(D) + `<div class="lv-card s7"><h3>Risk per trade <span class="sp"></span><span class="mut num" style="font-weight:500;font-size:12px">balance ${money(r.equity, 2)}</span></h3>
       <p class="mut" style="font-size:12.5px;margin:-4px 0 4px">Applies to the next trade. Raising needs your authenticator code; lowering doesn't.</p>${books.map(card).join("")}</div>
     <div class="s5 lv-stack"><div class="lv-card"><h3>Account limits</h3>${lim.map(card).join("")}</div>
       <div class="lv-card"><h3>Playbook strategies on this account</h3><div class="lv-tags">${chips || `<span class="mut">No list: every playbook cell trades.</span>`}</div>
         <div class="mut" style="font-size:12px;margin-top:10px">Rule books: ${(r.rules || []).map(b => `${E(b.label)} <b class="${b.on ? "up" : "down"}">${b.on ? "on" : "off"}</b>`).join(" · ")}</div></div>
       <div class="lv-card"><h3>Recent changes</h3><div class="lv-list">${(r.history || []).slice().reverse().slice(0, 10).map(h => `<div class="lv-row"><span class="num mut">${new Date(h.ts * 1000).toLocaleDateString([], {month:"short", day:"numeric"})}</span>
         <span class="grow">${E((r.items.find(i => i.key === h.key) || {}).label || h.key)}: ${(h.old * 100).toFixed(2)}% → <b>${(h.new * 100).toFixed(2)}%</b></span><span class="mut">${E(h.by)}</span></div>`).join("") || `<div class="mut">No changes yet.</div>`}</div></div></div>`;
+  wireSim(D);
   $("#lv-risk").querySelectorAll(".lv-rk").forEach(el => {
     const rg = el.querySelector("input[type=range]"), box = el.querySelector("[data-pct]"), show = el.querySelector("[data-show]"), m = el.querySelector("[data-m]");
     const cur = r.items.find(i => i.key === el.dataset.key);
@@ -403,6 +422,52 @@ async function loadRisk(){
     };
     el.querySelector("[data-confirm]").onclick = () => send(el.querySelector("[data-code]").value);
   });
+}
+
+/* ── risk simulator (Dec 16 2026, ChatGPT desk proposal): preview only — trims nothing, sends nothing ── */
+const SIM = {sel: "all", pct: 25, reserve: 0};
+function simCalc(D){
+  const a = D.account, cap = a.loss_cap || 0, pos = D.positions.filter(p => !HIDE.has(p.symbol));
+  const ts = p => p.to_stop_usd != null ? p.to_stop_usd : (p.risk_usd || 0);
+  const total = pos.reduce((s, p) => s + ts(p), 0);
+  const cut = pos.filter(p => SIM.sel === "all" || p.id === SIM.sel).reduce((s, p) => s + ts(p), 0) * SIM.pct / 100;
+  const now = cap + (a.day_pnl || 0) - total - SIM.reserve, next = now + cut;
+  return {cap, pos, ts, total, cut, now, next, atStops: (a.day_pnl || 0) - (total - cut) - SIM.reserve};
+}
+function simCards(D){
+  if(!D || !D.account || !D.account.loss_cap) return "";
+  const c = simCalc(D);
+  const chip = (v, t) => `<button class="lv-seg ${SIM.sel === v ? "on" : ""}" data-sel="${E(v)}">${E(t)}</button>`;
+  return `<div class="lv-card s7 lv-sim" id="simCard"><h3>Position size preview <span class="sp"></span><button class="lv-link" data-simreset>Reset</button></h3>
+      <p class="mut" style="font-size:13px;margin:-2px 0 12px">See how trimming an open position changes the room left if every stop fills. A preview only — nothing is sent.</p>
+      ${c.pos.length ? `<div class="lv-segs">${chip("all", "All positions")}${c.pos.map(p => chip(p.id, symName(p.symbol) + " " + p.side.toLowerCase() + " · " + stratLabel(p.strategy))).join("")}</div>
+      <div class="sim-row"><span>Size reduction</span><b class="sim-big num" data-pctshow>${SIM.pct}%</b></div>
+      <input type="range" min="0" max="100" step="5" value="${SIM.pct}" data-simpct aria-label="Size reduction" style="--f:${SIM.pct}%">
+      <div class="sim-ticks mut num"><span>0%</span><span>25%</span><span>50%</span><span>75%</span><span>100%</span></div>
+      <div class="sim-row"><span>Cost reserve</span><span class="lv-segs" style="margin:0">${[0, 25, 50, 100].map(v => `<button class="lv-seg ${SIM.reserve === v ? "on" : ""}" data-res="${v}">$${v}</button>`).join("")}</span></div>
+      <div class="sim-stats"><div><span>Current room</span><b class="num">${smoney(c.now, 2).replace(/^\+/, "")}</b></div><div><span>New room</span><b class="num acc">${smoney(c.next, 2).replace(/^\+/, "")}</b></div><div><span>Net change</span><b class="num ${c.cut > 0 ? "up" : ""}">${smoney(c.cut, 2)}</b></div></div>`
+      : `<div class="lv-empty">No open trades — the room before the daily limit is the whole ${money(c.cap, 0)}.</div>`}</div>
+    <div class="lv-card s5" id="simGauge"><h3>Projected risk <span class="sp"></span><span class="lv-chip" style="font-size:11px">Preview</span></h3>
+      ${window.voltGauge ? voltGauge(Math.max(0, -c.atStops) / c.cap, {label:"Limit used at stops"}) : ""}
+      <div class="vrows"><div><span>Daily loss limit</span><b>${money(c.cap, 2)}</b></div><div><span>Day P&amp;L at stops</span><b class="${cls(c.atStops)}">${smoney(c.atStops, 2)}</b></div>
+      <div class="tot"><span>Room at stops</span><b class="${c.next < 0 ? "down" : "acc"}">${smoney(c.next, 2)}</b></div></div>
+      <p class="mut" style="font-size:12px;margin:10px 0 0">Gaps and slippage can make a stop lose more than this.</p></div>
+    ${c.pos.length ? `<div class="lv-card s12"><h3>Exposure by position</h3><div class="lv-expo">${c.pos.map(p => { const v = c.ts(p), cut = (SIM.sel === "all" || p.id === SIM.sel) ? v * SIM.pct / 100 : 0, mx = Math.max(1, ...c.pos.map(c.ts));
+        return `<div class="ex">${avatar(p.symbol)}<span><b>${E(symName(p.symbol))}</b><small class="mut">${p.side === "LONG" ? "Long" : "Short"} · ${E(stratLabel(p.strategy))}</small></span>
+          <span class="num"><small class="mut">To stop now</small>${money(v, 2)}</span><span class="num"><small class="mut">Preview</small><b>${money(v - cut, 2)}</b></span>
+          <span class="bar"><i style="width:${((v - cut) / mx * 100).toFixed(1)}%"></i></span></div>`; }).join("")}</div></div>` : ""}`;
+}
+function wireSim(D){
+  const root = $("#lv-risk"); if(!D || !root.querySelector("#simCard")) return;
+  const redo = () => { const keep = document.activeElement && document.activeElement.dataset && "simpct" in document.activeElement.dataset;
+    const html = simCards(D), tmp = document.createElement("div"); tmp.innerHTML = html;
+    ["#simCard", "#simGauge"].forEach(id => { const o = root.querySelector(id), n = tmp.querySelector(id); if(o && n) o.replaceWith(n); });
+    const ex = root.querySelector(".lv-expo"), nx = tmp.querySelector(".lv-expo"); if(ex && nx) ex.replaceWith(nx);
+    wireSim(D); if(keep){ const r = root.querySelector("[data-simpct]"); r && r.focus(); } };
+  root.querySelectorAll("[data-sel]").forEach(b => b.onclick = () => { SIM.sel = b.dataset.sel; redo(); });
+  root.querySelectorAll("[data-res]").forEach(b => b.onclick = () => { SIM.reserve = +b.dataset.res; redo(); });
+  const r = root.querySelector("[data-simpct]"); if(r) r.oninput = () => { SIM.pct = +r.value; redo(); };
+  const rs = root.querySelector("[data-simreset]"); if(rs) rs.onclick = () => { SIM.sel = "all"; SIM.pct = 25; SIM.reserve = 0; redo(); };
 }
 
 /* ════════════════ JOURNAL & REVIEW ════════════════ */

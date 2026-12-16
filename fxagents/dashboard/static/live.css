@@ -190,3 +190,40 @@ body.fxlive .top{box-shadow:inset 0 3px 0 var(--live)}
 .lv-dec.k-calendar i,.lv-dec.k-calendar .t{color:var(--warn)}.lv-dec.k-news i{color:var(--accent)}
 .lv-preview{font-size:13px;margin-top:8px;padding:9px 11px;border-radius:9px;background:var(--accent-soft);line-height:1.45}
 @media (max-width:640px){.lv-strip{padding:8px 16px;gap:4px 12px;font-size:12.5px}}
+
+/* Dec 16 2026 — Volt pieces on the live pages (ChatGPT desk proposal): radial limit gauge, avatars, trend lines,
+   activity timeline, risk simulator */
+.acc{color:var(--accent)}
+.ck-vg{display:grid;gap:4px;align-content:start}
+@media (min-width:900px){.ck-main:has(.ck-vg){align-items:start}}
+.lv-av{display:inline-grid;place-items:center;width:30px;height:30px;border-radius:50%;font:700 11px/1 var(--display,inherit);letter-spacing:0;flex:none;align-self:center;background:var(--card-2);color:var(--text-2);border:1px solid var(--line)}
+.lv-av.av-gold{background:rgb(247 190 93 / .16);color:#f7be5d;border-color:rgb(247 190 93 / .3)}
+.lv-av.av-ndq{background:rgb(112 191 255 / .14);color:#70bfff;border-color:rgb(112 191 255 / .28)}
+.lv-av.av-dj{background:rgb(180 160 255 / .14);color:#b4a0ff;border-color:rgb(180 160 255 / .28)}
+.lv-pos .hd{align-items:center}
+.lv-pos .hd .side{display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:600;padding:3px 8px;border-radius:8px}
+.lv-pos .hd .side.L{background:var(--up-soft,rgb(80 228 166 / .13));color:var(--up)}.lv-pos .hd .side.S{background:var(--down-soft,rgb(255 119 137 / .13));color:var(--down)}
+.lv-spark{width:96px;height:28px;flex:none;margin-left:auto}
+.lv-pos .hd .rnow{margin-left:8px}
+@media (max-width:560px){.lv-spark{width:64px}}
+.lv-tl .lv-row{position:relative;padding-left:22px}
+.lv-tl .lv-row::before{content:"";position:absolute;left:6px;top:-6px;bottom:-6px;width:1px;background:repeating-linear-gradient(var(--line-2) 0 3px,transparent 3px 6px)}
+.lv-tl .lv-row:first-child::before{top:50%}.lv-tl .lv-row:last-child::before{bottom:50%}
+.lv-tl .lv-dot{position:absolute;left:2px;top:50%;margin-top:-5px;width:10px;height:10px;border-radius:50%;box-shadow:0 0 0 3px var(--card)}
+.lv-grid .s12{grid-column:span 12}
+.lv-segs{display:flex;flex-wrap:wrap;gap:4px;padding:4px;border:1px solid var(--line);border-radius:12px;width:max-content;max-width:100%;margin-bottom:16px}
+.lv-seg{border:0;background:none;color:var(--text-2);padding:7px 12px;border-radius:9px;font:inherit;font-size:13px;min-height:34px;cursor:pointer}
+.lv-seg.on{background:var(--card-2);color:var(--text);box-shadow:inset 0 0 0 1px var(--line-2)}
+.sim-row{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:8px 0}
+.sim-big{font-family:var(--display,inherit);font-size:30px;letter-spacing:-.03em}
+.lv-sim input[type=range]{width:100%;accent-color:var(--accent);margin:4px 0 2px}
+.sim-ticks{display:flex;justify-content:space-between;font-size:12px;margin-bottom:10px}
+.sim-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0;border-top:1px solid var(--line);margin-top:14px;padding-top:14px}
+.sim-stats div{display:grid;gap:4px;padding:0 14px;border-left:1px solid var(--line)}.sim-stats div:first-child{padding-left:0;border-left:0}
+.sim-stats span{font-size:12.5px;color:var(--muted)}.sim-stats b{font-family:var(--display,inherit);font-size:24px;letter-spacing:-.03em}
+@media (max-width:560px){.sim-stats b{font-size:18px}.sim-stats div{padding:0 8px}}
+.lv-expo .ex{display:grid;grid-template-columns:30px minmax(0,1.4fr) 1fr 1fr 1.2fr;gap:12px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}
+.lv-expo .ex:first-child{border-top:0}.lv-expo .ex>span{display:grid;gap:2px}.lv-expo small{font-size:11.5px}
+.lv-expo .bar{height:6px;border-radius:9px;background:var(--line);overflow:hidden;display:block}.lv-expo .bar i{display:block;height:100%;background:var(--accent);border-radius:9px}
+@media (max-width:640px){.lv-expo .ex{grid-template-columns:30px 1fr 1fr;row-gap:6px}.lv-expo .bar{grid-column:2/-1}}
+@media (min-width:1200px){.ck-vg{grid-template-columns:250px minmax(0,1fr);align-items:center;column-gap:28px}.ck-vg .vrows{margin-top:0}}
