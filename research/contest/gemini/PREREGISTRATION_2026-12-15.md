@@ -121,3 +121,9 @@ app with these rules frozen. A failure closes that strategy; nothing is re-tuned
 - **S2 TSMOM-D: closed.** 278 trades, +0.017R (95% −0.172 to +0.211), halves −0.055 / +0.098, below long-on-the-same-dates
   by −0.110 (shorts −0.406R).
 - **S3 R2K-NDQ-FADE: closed.** 473 trades, +0.007R (95% −0.049 to +0.061); short-every-day −0.001.
+
+## Outcome, vault 2016 → 2020 (run once, Dec 16 2026)
+
+- **S1 NA-MOM: positive → paper book.** 603 trades, +0.109R (95% +0.033 to +0.187), 2× spread +0.080, halves +0.133 /
+  +0.085, beats random side by +0.098 (95% +0.047 to +0.151) and long-at-10:00 by +0.089 (95% −0.016 to +0.199).
+  Rules frozen as registered. Before the paper book: overlap with C10 (both trade strong NDQ mornings).
