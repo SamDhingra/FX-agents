@@ -195,7 +195,7 @@ management:
 # ── Jev (TypeSafe) scoring, same pattern as the custom harness ──
 jev:
   enabled: true                # falls back to the local heuristic scorer if no TYPESAFE_API_KEY
-  model: null                  # null = account default (jev-latest). Every decision logs the model that answered; pin a version here once TypeSafe names one
+  model: jev-1.14.0            # pinned Dec 16 2026 (the version every logged decision used); change only after re-checking its calibration
   timeout_s: 6
   weight: 0.0                  # blend: weight × Jev + (1 − weight) × quant stats. Was 0.6; 0 since Nov 9 2026 — the Jev replay
                                # (research/jev_replay/) found no skill: the hourly pick now ranks on the quant stats alone
