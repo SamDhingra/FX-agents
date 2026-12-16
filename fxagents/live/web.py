@@ -644,16 +644,8 @@ def gain_in_ranges(ctx, p) -> dict | None:
 
 def spark(ctx, p, n: int = 48) -> list[float]:
     """The trade's 1-minute closes since entry, at most n points (the desk's trend line)."""
-    try:
-        m1 = ctx.store.m1(p.symbol)
-        seg = m1[m1.index >= pd.Timestamp(p.opened_ts).floor("min")].close if p.opened_ts is not None else m1.close.iloc[-n:]
-    except Exception:  # noqa: BLE001
-        return []
-    v = [float(x) for x in seg.to_numpy()[-600:]]
-    if len(v) > n:
-        step = len(v) / n
-        v = [v[int(i * step)] for i in range(n - 1)] + [v[-1]]
-    return [round(x, 5) for x in v]
+    from ..dashboard.spark import price_path
+    return price_path(getattr(ctx, "store", None), p.symbol, p.opened_ts, n) if getattr(ctx, "store", None) is not None else []
 
 
 def desk_extras(ctx, rows: list[dict], day_pnl: float, loss_cap: float, news: list) -> dict:
