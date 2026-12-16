@@ -14,13 +14,27 @@ import numpy as np
 import pandas as pd
 
 from .config import load_config
-from .ibs_test import block_ci
 from .journal import Journal
 
 MODEL = "jev-1.14.0"
 START = "2026-12-17"
 MIN_TRADES, MIN_SIDE = 100, 30
 OUT = Path("data/year_test/jev_gate")
+
+
+def block_ci(t: pd.DataFrame, col: str = "R", n: int = 4000, block: int = 5, seed: int = 20261216) -> tuple[float, float]:
+    """95% range of the mean, resampling blocks of 5 consecutive NY trading days (same method as the strategy tests)."""
+    if len(t) < 2:
+        return (np.nan, np.nan)
+    day = pd.to_datetime(t.entry_time, utc=True).dt.tz_convert("America/New_York").dt.date
+    days = np.array(sorted(day.unique()))
+    groups = [days[i:i + block] for i in range(0, len(days), block)]
+    by_day = {d: g[col].to_numpy(float) for d, g in t.assign(_d=day).groupby("_d")}
+    sums = np.array([sum(by_day[d].sum() for d in g) for g in groups])
+    cnts = np.array([sum(len(by_day[d]) for d in g) for g in groups])
+    pick = np.random.default_rng(seed).integers(0, len(groups), size=(n, len(groups)))
+    m = sums[pick].sum(1) / np.maximum(cnts[pick].sum(1), 1)
+    return float(np.percentile(m, 2.5)), float(np.percentile(m, 97.5))
 
 
 def qualifying(rows: list[dict]) -> pd.DataFrame:
