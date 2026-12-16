@@ -16,9 +16,11 @@ from __future__ import annotations
 import argparse
 import asyncio
 import csv
+import fcntl
 import gzip
 import hashlib
 import json
+import uuid
 from pathlib import Path
 
 import pandas as pd
@@ -41,8 +43,16 @@ async def export_one(client, name: str, gran: str, start: pd.Timestamp, end: pd.
     """Stream every complete bid/ask candle with open time in [start, end) to a gzipped CSV, page by page
     (5,000 candles at a time), so memory stays flat however long the window is. Returns rows/first/last."""
     lo, hi = stamp(start.strftime("%Y-%m-%dT%H:%M:%S")), stamp(end.strftime("%Y-%m-%dT%H:%M:%S"))
-    n, first, last, cur = 0, None, None, start - STEP[gran]
-    tmp = path.with_suffix(".part")
+    cur = start - STEP[gran]
+    tmp = path.with_name(f"{path.name}.{uuid.uuid4().hex[:8]}.part")      # this run's own file, never shared
+    try:
+        return await _stream(client, name, gran, lo, hi, cur, tmp, path)
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
+async def _stream(client, name, gran, lo, hi, cur, tmp: Path, path: Path) -> dict:
+    n, first, last = 0, None, None
     with gzip.open(tmp, "wt", newline="", compresslevel=6) as fh:
         w = csv.writer(fh)
         w.writerow(["time", *COLS])
@@ -89,6 +99,12 @@ def main():
     end = pd.Timestamp(a.until, tz="UTC") + pd.Timedelta("1D")
     out = Path("data/export") / a.name
     out.mkdir(parents=True, exist_ok=True)
+    lock = open(out / ".export.lock", "w")             # one export per folder at a time (works across containers)
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        raise SystemExit(f"another export into {out} is still running (docker ps lists it as fx-agents-fxagents-run-…); "
+                         "wait for it to finish or stop it, then run this again") from None
     man = {"source": "OANDA v20 practice API, price=BA (bid and ask candles)", "granularity": a.gran,
            "from": a.start, "until": a.until, "time": "UTC candle open time", "columns": ["time", *COLS],
            "volume": "OANDA tick count (number of price updates), not traded volume",

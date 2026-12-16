@@ -31,4 +31,41 @@ def test_streams_pages_and_clips_window(tmp_path):
     assert st.calls >= 3 and info["rows"] == len(df) and t.is_monotonic_increasing and t.is_unique
     assert not (t.dt.minute == 7).any()
     assert list(df.columns)[:3] == ["time", "bid_o", "bid_h"] and df["ask_c"].iloc[0] == 100.5
-    assert info["first"] == "2025-01-01T00:10:00Z" and not (tmp_path / "XAUUSD_M1.part").exists()
+    assert info["first"] == "2025-01-01T00:10:00Z" and not list(tmp_path.glob("*.part"))
+
+
+def test_two_runs_into_one_file_do_not_clobber_each_other(tmp_path):
+    """Each run streams into its own temporary file (Dec 16 2026: two exports sharing one .part file made the
+    second fail with 'No such file' and could scramble the first)."""
+    times = list(pd.date_range("2025-01-01", periods=12000, freq="1min", tz="UTC"))
+    start, end = pd.Timestamp("2025-01-01", tz="UTC"), pd.Timestamp("2025-01-08", tz="UTC")
+    f = tmp_path / "US2000_M1.csv.gz"
+
+    class Slow(Stub):                                  # yields on every page, so the two runs interleave
+        async def req(self, *a, **k):
+            await asyncio.sleep(0)
+            return await super().req(*a, **k)
+
+    async def both():
+        return await asyncio.gather(export_one(Slow(times), "US2000_USD", "M1", start, end, f),
+                                    export_one(Slow(times), "US2000_USD", "M1", start, end, f))
+    a, b = asyncio.run(both())
+    df = pd.read_csv(f)
+    assert a["rows"] == b["rows"] == len(df) and pd.to_datetime(df["time"], utc=True).is_unique
+    assert not list(tmp_path.glob("*.part"))
+
+
+def test_a_failed_run_leaves_no_partial_file(tmp_path):
+    class Broken(Stub):
+        async def req(self, *a, **k):
+            if self.calls:
+                raise RuntimeError("connection reset")
+            return await super().req(*a, **k)
+    f = tmp_path / "NDQ_M1.csv.gz"
+    times = list(pd.date_range("2025-01-01", periods=12000, freq="1min", tz="UTC"))
+    try:
+        asyncio.run(export_one(Broken(times), "NAS100_USD", "M1", pd.Timestamp("2025-01-01", tz="UTC"),
+                               pd.Timestamp("2025-01-08", tz="UTC"), f))
+    except RuntimeError:
+        pass
+    assert not f.exists() and not list(tmp_path.glob("*.part"))
