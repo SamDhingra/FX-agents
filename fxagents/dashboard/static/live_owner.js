@@ -86,6 +86,7 @@ const HIDE = new Set(L.hide || []);
 const BOOKS = [["gold_breakout", "Gold breakout", s => s.startsWith("gold_breakout")],
                ["h1_trend", "Gold H1 trend", s => s.includes("h1_vol_trend")],
                ["c10", "C10 afternoon", s => s.startsWith("c10_afternoon")],
+               ["na_mom", "NDQ noise band", s => s.startsWith("na_mom")],
                ["playbook", "Playbook", s => s.includes("@pb-")]];
 const bookOf = s => (BOOKS.find(b => b[2](String(s || ""))) || [null, "Other"]);
 const stratLabel = s => { s = String(s || ""); const b = bookOf(s); if(b[0] && b[0] !== "playbook") return b[1];

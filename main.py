@@ -153,7 +153,9 @@ async def build(cfg, args):
     from fxagents.agents.breakout_trader import BreakoutTrader
     from fxagents.agents.c10_trader import C10Trader
     from fxagents.agents.h1_trend_trader import H1VolTrendTrader
+    from fxagents.agents.na_mom_trader import NaMomTrader
     for key, cls, label in (("c10_account", C10Trader, "C10 afternoon continuation"),
+                            ("na_mom_account", NaMomTrader, "NDQ noise-band momentum (Gemini S1)"),
                             ("gold_breakout_account", BreakoutTrader, "Gold overnight-range breakout"),
                             ("h1_trend_account", H1VolTrendTrader, "Gold H1 volatility trend")):
         ca = cfg.get(key) or {}

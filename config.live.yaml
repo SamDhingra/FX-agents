@@ -75,6 +75,12 @@ c10_account:                    # C10 afternoon continuation on the whole accoun
   symbols: [NDQ]
   risk_pct: 0.03
 
+na_mom_account:                 # Gemini's S1 NDQ noise-band momentum on the whole account (Dec 16 2026, Sam).
+  enabled: true                 # Passed 2021–Sep 2026 (+0.108R, 685 trades) and 2016–2020 (+0.109R, 603); no forward
+  allow_live: true              # record yet, and it takes C10's side on most C10 days (often still open at 13:00), so
+  symbols: [NDQ]                # it starts below the other rule books (Risk page to change, inside the ceiling)
+  risk_pct: 0.01
+
 gold_breakout_account:          # gold overnight-range breakout on the whole account
   enabled: true
   allow_live: true
