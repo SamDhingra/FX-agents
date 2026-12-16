@@ -33,7 +33,10 @@ STATIC = Path(__file__).parent / "static"
 def snapshot(ctx) -> dict:
     st, cfg = ctx.state, ctx.cfg
     inst = cfg["instruments"]
+    from .spark import price_path
+    store = getattr(ctx, "store", None)
     positions = [units.position(cfg, p.to_public(float(inst[p.symbol]["multiplier"])))
+                 | {"spark": price_path(store, p.symbol, p.opened_ts) if store is not None else []}
                  for p in st.positions.values() if p.status == "open"]
     unreal = sum(p["unrealized"] for p in positions)
     open_risk = 0.0

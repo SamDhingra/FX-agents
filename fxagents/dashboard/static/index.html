@@ -5692,6 +5692,7 @@ if(location.hash === "#analysis") go("analysis");
 :root[data-skin="volt"] .tabbar .on,:root[data-skin="volt"] .tabbar [aria-current]{color:var(--accent)}
 :root[data-skin="volt"] input[type=range]{accent-color:var(--accent)}
 :root[data-skin="volt"] :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+:root[data-skin="volt"] .possec.vtable>.hhead{display:none}
 .sample-volt{background:linear-gradient(135deg,#0a0c0f,#171b20)}.sample-volt i{background:#121519!important}.sample-volt b{background:#b9f96c!important;border-color:#cffb95!important}.sample-volt em{background:linear-gradient(160deg,transparent 50%,#b9f96c 51%,transparent 56%),#121519!important;border-color:#23282e!important}
 /* segmented limit gauge (shared by the practice overview and the live desk) */
 .vg{display:grid;justify-items:center;gap:6px;margin:4px auto 2px;max-width:260px}
@@ -5766,6 +5767,133 @@ window.voltGauge = function(frac, opts = {}){
       <div class="tot"><span>Left today</span><b class="${F.budget - F.used > 0 ? "up" : "down"}">${money(Math.max(0, F.budget - F.used), 2)}</b></div></div>
       ${F.blackout ? `<div class="tag" style="color:var(--warn)">News blackout: ${esc(F.blackout.title)}</div>` : ""}`;
   };
+})();
+</script>
+<style id="volt-table">
+/* Volt positions table (Dec 16 2026, ChatGPT desk proposal): Open / Closed tabs, one clean row per trade, the full
+   card (rail, actions) one tap away */
+.vt-head{display:flex;align-items:center;gap:22px;border-bottom:1px solid var(--line);margin:-2px -2px 0;padding:0 2px}
+.vt-tab{border:0;background:none;color:var(--muted);font:inherit;font-size:15px;font-weight:650;padding:12px 0 13px;display:inline-flex;align-items:center;gap:8px;cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-1px;letter-spacing:-.01em}
+.vt-tab.on{color:var(--text);border-bottom-color:var(--accent)}
+.vt-tab .n{font-size:11.5px;font-weight:700;min-width:22px;padding:2px 7px;border-radius:7px;background:var(--card-2);color:var(--muted);text-align:center}
+.vt-tab.on .n{background:var(--accent-soft);color:var(--accent)}
+.vt-head .sp{flex:1}
+.vt-cols,.vt-main{display:grid;grid-template-columns:minmax(0,1.7fr) .9fr 1fr 1fr 1.1fr 1fr 22px;align-items:center;gap:12px}
+.vt-cols{font-size:12.5px;color:var(--muted);padding:11px 14px;background:var(--card-2);margin:0 -16px;padding-left:30px;padding-right:30px}
+.vt-cols .r,.vt-main .r{text-align:right}
+.vt-row{border-bottom:1px solid var(--line);margin:0 -16px}
+.vt-row:last-child{border-bottom:0}
+.vt-main{width:100%;border:0;background:none;color:inherit;font:inherit;text-align:left;padding:14px 30px;cursor:pointer;min-height:64px}
+.vt-main:hover{background:color-mix(in srgb,var(--card-2) 70%,transparent)}
+.vt-inst{display:flex;align-items:center;gap:12px;min-width:0}
+.vt-inst b{display:block;font-size:14.5px;letter-spacing:-.01em}.vt-inst small{display:block;color:var(--muted);font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.vt-av{display:inline-grid;place-items:center;width:34px;height:34px;border-radius:50%;font:700 11.5px/1 var(--display,inherit);flex:none;background:var(--card-2);color:var(--text-2);border:1px solid var(--line)}
+.vt-av.av-gold{background:rgb(247 190 93 / .16);color:#f7be5d;border-color:rgb(247 190 93 / .32)}
+.vt-av.av-ndq{background:rgb(112 191 255 / .14);color:#70bfff;border-color:rgb(112 191 255 / .3)}
+.vt-av.av-dj{background:rgb(180 160 255 / .14);color:#b4a0ff;border-color:rgb(180 160 255 / .3)}
+:root[data-theme="light"] .vt-av.av-gold{color:#966c01}:root[data-theme="light"] .vt-av.av-ndq{color:#1a71bf}:root[data-theme="light"] .vt-av.av-dj{color:#7054cd}
+.vt-side{display:inline-flex;align-items:center;gap:5px;font-size:12.5px;font-weight:600;padding:4px 9px;border-radius:8px;width:max-content}
+.vt-side.L{background:var(--up-soft);color:var(--up)}.vt-side.S{background:var(--down-soft);color:var(--down)}
+.vt-main .num{font-size:14.5px}
+.vt-spark{width:100%;max-width:110px;height:30px;display:block}
+.vt-pl{display:grid;justify-items:end;gap:1px}.vt-pl b{font-size:15px;font-weight:700}.vt-pl small{font-size:12px}
+.vt-chev{width:18px;height:18px;color:var(--muted);transition:transform .2s}
+.vt-row.open .vt-chev{transform:rotate(90deg)}
+.vt-x{padding:0 22px 16px}
+.vt-x .pcard,.vt-x .lv-pos{margin-top:0}
+.vt-x .pcard>.h.prow,.vt-x .lv-pos>.hd{display:none}
+.vt-empty{padding:26px 6px;color:var(--muted);text-align:center}
+@media (max-width:760px){
+  .vt-cols,.vt-main{grid-template-columns:minmax(0,1.5fr) auto auto 18px}
+  .vt-cols .m,.vt-main .m{display:none}
+  .vt-cols{padding-left:22px;padding-right:22px}.vt-main{padding:13px 22px}.vt-x{padding:0 14px 14px}
+  .vt-tab .lg{display:none}.vt-head{gap:18px}
+}
+</style>
+<script>
+/* shared by the practice overview and the live desk */
+window.VT = (() => {
+  const AV = {XAUUSD:["AU", "gold"], NDQ:["N", "ndq"], US30:["DJ", "dj"], US2000:["RT", "x"], USDJPY:["¥", "x"]};
+  const av = s => { const a = AV[s] || [String(s).slice(0, 2), "x"]; return `<span class="vt-av av-${a[1]}" aria-hidden="true">${esc(a[0])}</span>`; };
+  const spark = (v, up) => {
+    if(!v || v.length < 2) return `<span class="mut">—</span>`;
+    const lo = Math.min(...v), hi = Math.max(...v), sp = (hi - lo) || 1, W = 110, H = 30, c = up ? "var(--up)" : "var(--down)";
+    const pts = v.map((y, i) => `${(i / (v.length - 1) * W).toFixed(1)},${(H - 2 - (y - lo) / sp * (H - 4)).toFixed(1)}`).join(" ");
+    return `<svg class="vt-spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><polyline points="0,${H} ${pts} ${W},${H}" fill="${c}" opacity=".12"/><polyline points="${pts}" fill="none" stroke="${c}" stroke-width="1.6" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg>`;
+  };
+  const chev = `<svg class="vt-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>`;
+  const px = (sym, v) => v == null ? "—" : fmt(v, sym === "XAUUSD" ? 2 : sym === "USDJPY" ? 3 : 1);
+  const side = s => `<span class="vt-side ${s[0]}">${s === "LONG" ? "↗ Long" : "↘ Short"}</span>`;
+  const strat = s => { s = String(s || ""); const m = s.match(/^([a-z0-9_]+):(\d+[mhd])@/); return m ? `${m[1]} ${m[2]}` : s.split("@")[0].replace(/_/g, " "); };
+  const cols = closed => `<div class="vt-cols" aria-hidden="true"><span>Instrument</span><span>Side</span><span class="m">Entry</span><span class="m">${closed ? "Exit" : "Mark"}</span><span class="m">${closed ? "Closed (NY)" : "Trend"}</span><span class="r">P&amp;L</span><span></span></div>`;
+  /* o = {id, symbol, side, strategy, sub, entry, mark, spark, pnl, r, closedAt} */
+  const row = (o, open, closed) => `<div class="vt-row${open ? " open" : ""}" data-vt="${esc(o.id)}">
+    <button class="vt-main" type="button" aria-expanded="${open ? "true" : "false"}" aria-label="${esc(o.symbol)} ${o.side.toLowerCase()}, ${o.pnl == null ? "" : smoney(o.pnl, 2)}">
+      <span class="vt-inst">${av(o.symbol)}<span style="min-width:0"><b>${esc(o.label || o.symbol)}</b><small>${esc(o.sub || strat(o.strategy))}</small></span></span>
+      ${side(o.side)}<span class="num m">${px(o.symbol, o.entry)}</span><span class="num m">${px(o.symbol, o.mark)}</span>
+      <span class="m">${closed ? `<span class="mut num">${esc(o.closedAt || "")}</span>` : spark(o.spark, (o.pnl || 0) >= 0)}</span>
+      <span class="vt-pl"><b class="num ${cls(o.pnl)}">${o.pnl == null ? "—" : smoney(o.pnl, 2)}</b>${o.r == null ? "" : `<small class="num ${cls(o.r)}">${sR(o.r)}</small>`}</span>${chev}</button>
+    ${closed ? "" : `<div class="vt-x"${open ? "" : " hidden"}></div>`}</div>`;
+  const head = (tab, nOpen, nClosed, extra) => `<div class="vt-head" role="tablist">
+      <button class="vt-tab${tab === "open" ? " on" : ""}" role="tab" aria-selected="${tab === "open"}" data-vtab="open"><span>Open<span class="lg"> positions</span></span><span class="n">${nOpen}</span></button>
+      <button class="vt-tab${tab === "closed" ? " on" : ""}" role="tab" aria-selected="${tab === "closed"}" data-vtab="closed"><span>Closed<span class="lg"> today</span></span><span class="n">${nClosed == null ? "…" : nClosed}</span></button>
+      <span class="sp"></span>${extra || ""}</div>`;
+  /* closed trades of the current trading day (17:00 New York roll), newest first */
+  const today = (rows, nowIso) => {
+    const now = new Date(nowIso || Date.now()), ny = new Date(now.toLocaleString("en-US", {timeZone:"America/New_York"}));
+    const start = new Date(now.getTime() - ((ny.getHours() * 60 + ny.getMinutes() + (ny.getHours() < 17 ? 7 * 60 : -17 * 60)) * 60000));
+    return (rows || []).filter(t => t.closed && new Date(t.closed) >= start).sort((a, b) => String(b.closed).localeCompare(String(a.closed)));
+  };
+  const nyhm = iso => { try{ return new Date(iso).toLocaleTimeString("en-GB", {timeZone:"America/New_York", hour:"2-digit", minute:"2-digit"}); }catch(e){ return hm(iso); } };
+  const closedObj = t => ({id:t.id, symbol:t.symbol, side:t.side, strategy:t.strategy, entry:t.entry, mark:t.exit_price,
+    pnl:t.realized, r:t.r_multiple, closedAt:nyhm(t.closed), sub:strat(t.strategy) + (t.exit_reason ? " · " + String(t.exit_reason).replace(/_/g, " ") : "")});
+  return {row, head, cols, today, closedObj, av};
+})();
+
+/* practice overview: the cards become a table when the Volt theme is on */
+(() => {
+  const _pos = positions, OPEN = new Set();
+  let TAB = "open", CLOSED = null, CL_AT = 0, CL_BOOK = null;
+  const sec = () => $("#positions") && $("#positions").closest(".possec");
+  async function loadClosed(){
+    if(CL_BOOK === BOOK && Date.now() - CL_AT < 60000) return;
+    CL_AT = Date.now(); CL_BOOK = BOOK;
+    try{ CLOSED = await (await fetch(q("api/trades?limit=60"), {credentials:"same-origin"})).json(); }catch(e){ CLOSED = CLOSED || []; }
+    if(S) positions(S);
+  }
+  positions = function(s){
+    const box = sec();
+    if(document.documentElement.dataset.skin !== "volt"){ if(box) box.classList.remove("vtable"); return _pos(s); }
+    _pos(s);                                         /* the cards, with their buttons wired, become the expanded rows */
+    const el = $("#positions"), cards = [...el.querySelectorAll(".pc")], empty = el.querySelector(".pempty");
+    if(box) box.classList.add("vtable");
+    if(CL_BOOK !== BOOK || Date.now() - CL_AT > 60000) loadClosed();
+    const done = CLOSED ? VT.today(CLOSED, s.now) : null;
+    const hist = `<button class="text-btn" data-go="trades">History ›</button>`;
+    let body;
+    if(TAB === "open"){
+      body = s.positions.length ? VT.cols(false) + s.positions.map(p => VT.row({id:p.id, symbol:p.symbol, side:p.side, strategy:p.strategy,
+          entry:p.entry, mark:p.price, spark:p.spark, pnl:p.unrealized, r:p.r_now}, OPEN.has(p.id), false)).join("") : "";
+    } else {
+      body = done == null ? `<div class="vt-empty">Loading…</div>` : done.length ? VT.cols(true) + done.map(t => VT.row(VT.closedObj(t), false, true)).join("")
+        : `<div class="vt-empty">No trades closed since the 17:00 New York roll.</div>`;
+    }
+    const frag = document.createElement("div");
+    frag.innerHTML = VT.head(TAB, s.positions.length, done ? done.length : null, hist) + body;
+    if(TAB === "open"){
+      if(!s.positions.length && empty) frag.appendChild(empty);
+      cards.forEach((c, i) => { const p = s.positions[i]; const x = p && frag.querySelector(`[data-vt="${CSS.escape(p.id)}"] .vt-x`); if(x) x.appendChild(c); });
+    }
+    el.replaceChildren(...frag.childNodes);
+    el.querySelectorAll("[data-vtab]").forEach(b => b.onclick = () => { TAB = b.dataset.vtab; if(TAB === "closed") CL_AT = 0, loadClosed(); positions(S || s); });
+    el.querySelectorAll("[data-go]").forEach(b => b.onclick = () => go(b.dataset.go));
+    el.querySelectorAll(".vt-row").forEach(r => { const id = r.dataset.vt, m = r.querySelector(".vt-main");
+      m.onclick = () => {
+        if(TAB === "closed"){ const t = (CLOSED || []).find(x => x.id === id); if(t) openTrade(t); return; }
+        const on = !OPEN.has(id); on ? OPEN.add(id) : OPEN.delete(id);
+        r.classList.toggle("open", on); m.setAttribute("aria-expanded", String(on)); r.querySelector(".vt-x").hidden = !on; }; });
+  };
+  if(typeof S !== "undefined" && S) positions(S);
 })();
 </script>
 </body>

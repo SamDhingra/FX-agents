@@ -171,8 +171,20 @@ function renderDesk(){
       ${gauge(d)}
     </div>
     <div class="ck-ctl">${ctrls}</div><div class="lv-msg" id="ctlMsg"></div></div>`;
-  const posHtml = pos.length ? pos.map(posCard).join("")
-    : `<div class="lv-empty">${d.hold ? "Nothing open. Release the hold above when you're ready to trade." : "Nothing open. New trades appear here the moment they fill."}</div>`;
+  const emptyTxt = `<div class="lv-empty">${d.hold ? "Nothing open. Release the hold above when you're ready to trade." : "Nothing open. New trades appear here the moment they fill."}</div>`;
+  const volt = window.VT && document.documentElement.dataset.skin === "volt";
+  let posHtml = pos.length ? pos.map(posCard).join("") : emptyTxt;
+  if(volt){                                   /* Dec 16 2026: ChatGPT's Open / Closed table; the full card opens under a row */
+    const done = LV_CLOSED ? VT.today(LV_CLOSED, d.now) : null;
+    const body = LV_TAB === "open"
+      ? (pos.length ? VT.cols(false) + pos.map(p => VT.row({id:p.id, symbol:p.symbol, side:p.side, strategy:p.strategy, label:symName(p.symbol),
+          sub:stratLabel(p.strategy) + ((p.hazards || []).some(h => h.level === "n") ? " · ⚠ " + p.hazards.find(h => h.level === "n").text : ""),
+          entry:p.entry, mark:p.last, spark:p.spark, pnl:p.unrealized, r:p.r_now}, LV_OPEN.has(p.id), false)).join("") : emptyTxt)
+      : (done == null ? `<div class="vt-empty">Loading…</div>` : done.length ? VT.cols(true) + done.map(t => VT.row({...VT.closedObj(t), label:symName(t.symbol), sub:stratLabel(t.strategy) + (t.exit_reason ? " · " + String(t.exit_reason).replace(/_/g, " ") : "")}, false, true)).join("")
+          : `<div class="vt-empty">No trades closed since the 17:00 New York roll.</div>`);
+    posHtml = VT.head(LV_TAB, pos.length, done ? done.length : null) + body
+      + (LV_TAB === "open" && pos.length ? `<div class="vt-pool" hidden>${pos.map(posCard).join("")}</div>` : "");
+  }
   const books = (RISK ? RISK.items.filter(i => i.book) : []).map(i => {
     const b = BOOKS.find(x => x[0] === i.key); const mine = b ? pos.filter(p => b[2](p.strategy)) : [];
     return `<div class="lv-row"><span class="grow"><b>${E(b ? b[1] : i.label)}</b><span class="mut" style="font-size:12px"> · ${(i.value * 100).toFixed(2)}%${i.capital_frac < 1 ? ` of ${Math.round(i.capital_frac * 100)}%` : ""}</span></span>
@@ -192,11 +204,31 @@ function renderDesk(){
       return `<div class="mk"><div><b>${E(symName(m.symbol))}</b><div class="num big">${m.price != null ? fmt(m.price, m.symbol === "XAUUSD" ? 2 : 1) : "—"}</div></div>
         <div style="text-align:right"><div class="${cls(b.score)}" style="font-weight:600">${E(b.label || "—")}</div><div class="tfqs">${sq("D", b.d)}${sq("4H", b.h4)}${sq("1H", b.h1)}</div></div></div>`; }).join("")}</div>
     <div class="mut" style="font-size:12px;margin-top:10px">Members copying: ${d.members.copy_enabled ? `<b class="up">on</b> · ${d.members.linked} connected` : `<b>off</b>`}</div></div>`;
-  el.innerHTML = cockpit + `<div class="lv-card s8"><h3>Open trades <span class="mut num" style="font-weight:500">${pos.length || ""}</span></h3>${posHtml}</div>`
+  el.innerHTML = cockpit + `<div class="lv-card s8 lv-postab">${volt ? "" : `<h3>Open trades <span class="mut num" style="font-weight:500">${pos.length || ""}</span></h3>`}${posHtml}</div>`
     + `<div class="s4 lv-stack">${side}</div>` + setups + mk;
   el.querySelectorAll("input[data-keep]").forEach(i => { if(keepInputs[i.dataset.keep] != null) i.value = keepInputs[i.dataset.keep]; });
   openEls.forEach(id => { const x = el.querySelector(`details[data-id="${CSS.escape(id)}"]`); if(x) x.open = true; });
+  if(volt){
+    if(LV_TAB === "open") pos.forEach(p => { const x = el.querySelector(`[data-vt="${CSS.escape(p.id)}"] .vt-x`), c = [...el.querySelectorAll(".lv-pos")].find(c => c.dataset.id === p.id); if(x && c) x.appendChild(c); });
+    el.querySelectorAll(".lv-pos").forEach(c => { if(!c.closest(".vt-x")) c.remove(); });
+    el.querySelectorAll(".vt-pool").forEach(x => x.remove());
+    el.querySelectorAll("[data-vtab]").forEach(b => b.onclick = () => { LV_TAB = b.dataset.vtab; if(LV_TAB === "closed") loadClosedLive(true); renderDesk(); });
+    el.querySelectorAll(".vt-row").forEach(r => { const id = r.dataset.vt, m = r.querySelector(".vt-main");
+      m.onclick = () => {
+        if(LV_TAB === "closed") return openLiveChart(id);
+        const on = !LV_OPEN.has(id); on ? LV_OPEN.add(id) : LV_OPEN.delete(id);
+        r.classList.toggle("open", on); m.setAttribute("aria-expanded", String(on)); r.querySelector(".vt-x").hidden = !on; }; });
+    loadClosedLive(false);
+  }
   wireDesk();
+}
+let LV_TAB = "open", LV_CLOSED = null, LV_CL_AT = 0;
+const LV_OPEN = new Set();
+async function loadClosedLive(force){
+  if(!force && Date.now() - LV_CL_AT < 60000) return;
+  LV_CL_AT = Date.now();
+  try{ LV_CLOSED = await J("api/trades?limit=60"); }catch(e){ LV_CLOSED = LV_CLOSED || []; }
+  if(page === "desk" && DESK) renderDesk();
 }
 function rail(p){
   const L1 = p.side === "LONG", sgn = L1 ? 1 : -1;
