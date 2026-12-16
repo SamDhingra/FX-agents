@@ -122,3 +122,34 @@ def test_desk_projects_stops_from_the_current_price(tmp_path, monkeypatch):
     hs = float((ctx.cfg["shadow"].get("spread") or {}).get("XAUUSD", 0)) / 2
     assert row["risk_usd"] == round(20 * 2 * mult, 2)
     assert abs(row["to_stop_usd"] - round((10 - hs) * 2 * mult, 2)) < 0.02 and row["stop_missing"] is False
+
+
+def test_desk_plans_warnings_decisions_and_room(tmp_path, monkeypatch):
+    """Dec 16 2026 (Gemini + ChatGPT dashboard reviews): each trade's real target and deadline, warnings, the next
+    decisions (holiday-aware) and the room left if every stop is hit — computed on the server."""
+    import time as _t
+    c, ctx, au, so, sm = live_client(tmp_path, monkeypatch)
+    st = ctx.state
+    st.now = pd.Timestamp("2026-12-24 12:20", tz=NY)                      # Christmas Eve: indices stop 13:15
+    ctx.cfg["mode"] = "live"
+    st.equity, st.day_start_equity = 100000.0, 100000.0
+    st.broker_sync_ts = _t.time() - 10
+    c10 = Position("NDQ", 1, "c10_afternoon", 21290.0, 21290.0, 40.0, 99.0, pd.Timestamp("2026-12-23 13:00", tz=NY))
+    c10.add_leg(Leg(1.0, 21330.0, c10.opened_ts, "initial")); c10.last_price = 21340.0
+    c10.meta.update(target=21410.0, tp={"full": {"id": "9"}})
+    s1 = Position("NDQ", 1, "na_mom", 21308.0, 21308.0, 72.0, 99.0, pd.Timestamp("2026-12-24 10:00", tz=NY))
+    s1.add_leg(Leg(1.0, 21380.0, s1.opened_ts, "initial")); s1.last_price = 21340.0; s1.mfe_r = 1.2
+    st.positions.update({c10.id: c10, s1.id: s1})
+    login(c, "sam", "owner password 123", so)
+    d = c.get("/api/live/desk").json()
+    rows = {r["strategy"]: r for r in d["positions"]}
+    assert rows["c10_afternoon"]["target"] == 21410.0 and rows["c10_afternoon"]["target_how"] == "rests at OANDA"
+    assert rows["na_mom"]["target"] is None and "noise band" in rows["na_mom"]["plan"]
+    assert rows["na_mom"]["deadline"] == "13:13" and rows["na_mom"]["deadline_why"] == "holiday early close"
+    assert any("gave back" in h["text"] for h in rows["na_mom"]["hazards"])
+    assert any(x["kind"] == "calendar" and "13:15" in x["text"] for x in d["decisions"])
+    b = d["buffer"]
+    assert b["to_stop_usd"] == round(sum(r["to_stop_usd"] for r in d["positions"]), 2) and not b["unknown"]
+    cap = ctx.cfg["risk"]["daily_loss_limit_pct"] * 100000
+    assert abs(b["room_usd"] - (cap + 0 - b["to_stop_usd"])) < 0.02
+    assert d["status"]["env"] == "LIVE" and 5 <= d["status"]["sync_age_s"] <= 30

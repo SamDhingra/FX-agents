@@ -274,7 +274,9 @@ class MonitorAgent(Agent):
             if p.status == "open":
                 known[p.symbol] = known.get(p.symbol, 0) + p.side * p.open_qty
         pending = getattr(self.ctx.broker, "unresolved", None) or {}
-        for sym, q in (await self.ctx.broker.broker_positions()).items():
+        held = await self.ctx.broker.broker_positions()
+        st.broker_sync_ts = time.time()          # the desk's "broker checked N s ago" (Dec 16 2026)
+        for sym, q in held.items():
             if sym in pending:      # an entry whose outcome is still being reconciled → the broker adopts or drops it
                 continue
             if q and abs(q - known.get(sym, 0)) > 1e-9:

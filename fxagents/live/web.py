@@ -21,6 +21,7 @@ import time
 from collections import deque
 from pathlib import Path
 
+import pandas as pd
 from fastapi import HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from ..agents.trading import half_spread
@@ -553,7 +554,8 @@ def desk_data(ctx) -> dict:
     blocked = ctx.news.blocked(st.now) if getattr(ctx, "news", None) and st.now is not None else None
     copier = getattr(ctx, "copier", None)
     mem = getattr(ctx, "members", None)
-    return {"now": st.now.isoformat() if st.now is not None else None, "mode": cfg["mode"],
+    extra = desk_extras(ctx, pos, day_pnl, loss_cap, news)
+    return {"now": st.now.isoformat() if st.now is not None else None, "mode": cfg["mode"], **extra,
             "account": {"equity": round(st.equity or 0, 2), "day_pnl": round(day_pnl, 2), "day_start": round(st.day_start_equity or 0, 2),
                         "loss_cap": round(loss_cap, 2), "loss_used": round(max(0.0, -day_pnl), 2),
                         "risk_pct": float(risk.get("risk_per_trade_pct", 0)),
@@ -564,6 +566,111 @@ def desk_data(ctx) -> dict:
             "flatten_at": cfg["sessions"]["flatten_at"],
             "members": {"copy_enabled": bool(mem.setting("copy_enabled")) if mem else False,
                         "linked": len(copier.members) if copier else 0}}
+
+
+def _ny(ctx, t) -> pd.Timestamp:
+    return pd.Timestamp(t).tz_convert(ctx.cfg["timezone"])
+
+
+def position_plan(ctx, p, now: pd.Timestamp) -> dict:
+    """How this position gets out, in plain words: its real target (and whether it rests at OANDA), its exit rule and
+    its clock deadline (the earlier of the strategy's own time and today's session flatten, holiday-aware)."""
+    from ..market_calendar import close_minute
+    cfg, s = ctx.cfg, str(p.strategy or "")
+    fa = int(cfg["sessions"]["flatten_at"][:2]) * 60 + int(cfg["sessions"]["flatten_at"][3:5])
+    early = close_minute(now.date())
+    flat = min(fa, early - 2) if early else fa
+    side, rpu = p.side, p.risk_per_unit or abs(p.entry - p.initial_stop)
+    tp = (p.meta.get("tp") or {})
+    target, plan, own = None, "", None
+    if s.startswith("c10_afternoon"):
+        target, own = p.meta.get("target"), 945
+        plan = "2R target, else out at 15:45"
+    elif s.startswith("na_mom"):
+        own = 958
+        plan = "out when a half-hour closes back inside its noise band, else 15:58; no fixed target"
+    elif "h1_vol_trend" in s:
+        plan = "hourly trail (2 ATR from the best hourly close once +1R); no fixed target"
+    elif s.startswith("gold_breakout"):
+        own = int(round(((pd.Timestamp(now.date()).tz_localize("UTC") + pd.Timedelta(hours=17)).tz_convert(cfg["timezone"]).hour) * 60))
+        plan = "no target; out at 17:00 UTC unless the 1% stop is hit"
+    else:
+        target = p.entry + side * p.rr * rpu if p.rr and p.rr < 50 else None
+        plan = ("first target, then a runner" if not p.partial_done else "runner after the first target")
+        mh = cfg["sessions"].get("max_hold_minutes")
+        if mh and p.opened_ts is not None:
+            o = _ny(ctx, p.opened_ts)
+            m = o.hour * 60 + o.minute + int(mh)
+            if m < 24 * 60 and o.date() == now.date():
+                own = m
+    dl = min(x for x in (own, flat) if x is not None)
+    how = ("rests at OANDA" if ("full" in tp or "1" in tp) else "watched by the bot") if target is not None else None
+    return {"target": round(target, 6) if target is not None else None, "target_how": how, "plan": plan,
+            "deadline": f"{dl // 60:02d}:{dl % 60:02d}", "deadline_min": dl,
+            "deadline_why": "holiday early close" if early and dl == flat and flat < fa else
+                            ("session flatten" if dl == flat else "strategy exit time")}
+
+
+def desk_extras(ctx, rows: list[dict], day_pnl: float, loss_cap: float, news: list) -> dict:
+    """Dec 16 2026 (Gemini + ChatGPT dashboard reviews): a status line, warnings per trade, the next decisions, and
+    the room left if every stop is hit — all from the server, so every screen shows the same numbers."""
+    import time as _t
+    from ..market_calendar import close_minute, stale
+    st, cfg = ctx.state, ctx.cfg
+    now = _ny(ctx, st.now) if st.now is not None else pd.Timestamp.now(tz=cfg["timezone"])
+    mins = now.hour * 60 + now.minute
+    by_id = {p.id: p for p in st.positions.values()}
+    decisions, unknown = [], False
+    for r in rows:
+        p = by_id.get(r["id"])
+        if p is None:
+            continue
+        plan = position_plan(ctx, p, now)
+        r.update(plan)
+        hz = []
+        if r.get("stop_missing"):
+            hz.append(("n", "no stop"))
+            unknown = True
+        if r.get("to_stop_usd") is None:
+            unknown = True
+        if p.meta.get("pending_close"):
+            hz.append(("n", "close failed — retrying"))
+        if plan["deadline_min"] <= mins:
+            hz.append(("n", "past its exit time"))
+        elif plan["deadline_min"] - mins <= 15:
+            hz.append(("w", f"exits at {plan['deadline']}"))
+        if (p.mfe_r or 0) >= 1.0 and (r.get("r_now") is not None) and r["r_now"] <= 0.3:
+            hz.append(("w", f"gave back from +{p.mfe_r:.1f}R"))
+        if r.get("stop") and r.get("initial_stop") and (r["stop"] - r["entry"]) * p.side > 0:
+            hz.append(("y", "stop in profit"))
+        r["hazards"] = [{"level": a, "text": b} for a, b in hz]
+        decisions.append({"min": plan["deadline_min"], "time": plan["deadline"], "kind": "exit",
+                          "text": f"{r['symbol']} {r['side'].lower()}: {plan['deadline_why']}"})
+    early = close_minute(now.date())
+    fa = cfg["sessions"]["flatten_at"]
+    if early:
+        decisions.append({"min": max(0, early - 30), "time": f"{(early - 30) // 60:02d}:{(early - 30) % 60:02d}",
+                          "kind": "calendar", "text": f"holiday early close: no new entries; flat at "
+                                                     f"{(early - 2) // 60}:{(early - 2) % 60:02d}, market stops {early // 60}:{early % 60:02d}"})
+    else:
+        decisions.append({"min": int(fa[:2]) * 60 + int(fa[3:5]), "time": fa, "kind": "flatten", "text": "session flatten: everything closes"})
+    for n in (news or [])[:3]:
+        m = mins + int(n.get("in_minutes", 0))
+        if 0 <= n.get("in_minutes", 0) <= 240:
+            decisions.append({"min": m, "time": f"{(m // 60) % 24:02d}:{m % 60:02d}", "kind": "news",
+                              "text": f"{n.get('event')} ({n.get('tier')})"})
+    decisions = sorted([d for d in decisions if d["min"] >= mins - 1], key=lambda d: d["min"])[:6]
+    to_stop = sum(r.get("to_stop_usd") or 0 for r in rows)
+    last = [pd.Timestamp(t) for t in (st.last_bar_ts or {}).values() if t]
+    q_age = (pd.Timestamp.now(tz="UTC") - max(last).tz_convert("UTC")).total_seconds() - 60 if last else None
+    sync = getattr(st, "broker_sync_ts", None)
+    return {"status": {"env": "LIVE" if cfg["mode"] == "live" else "PRACTICE" if cfg["mode"] == "paper" else cfg["mode"].upper(),
+                       "quote_age_s": round(q_age) if q_age is not None else None,
+                       "sync_age_s": round(_t.time() - sync) if sync else None,
+                       "calendar_stale": stale(now.date())},
+            "buffer": {"room_usd": round(loss_cap + day_pnl - to_stop, 2) if loss_cap else None,
+                       "to_stop_usd": round(to_stop, 2), "unknown": unknown},
+            "decisions": decisions}
 
 
 def risk_data(ctx) -> dict:
