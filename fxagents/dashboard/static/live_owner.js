@@ -36,6 +36,32 @@ const tchips = $(".tchips");
 if(tchips) tchips.insertAdjacentHTML("afterbegin", `<span class="livebadge" title="Real-money account"><i></i>LIVE</span>`);
 const brand = $(".brand small"); if(brand) brand.textContent = "LIVE · REAL MONEY";
 
+/* ── status line on every page (Dec 16 2026, Gemini + ChatGPT reviews): prices, broker check, room at the stops ── */
+const topbar = $("header.top");
+if(topbar) topbar.insertAdjacentHTML("afterend", `<div class="lv-strip" id="lvStrip" role="status" aria-live="polite"><span class="mut">Checking the account…</span></div>`);
+const ageTxt = s => s == null ? "—" : s < 90 ? `${Math.max(0, s)}s` : s < 5400 ? `${Math.round(s / 60)}m` : `${Math.round(s / 3600)}h`;
+function strip(d){
+  const el = $("#lvStrip"); if(!el || !d) return;
+  const st = d.status || {}, b = d.buffer || {};
+  const q = st.quote_age_s, y = st.sync_age_s;
+  const qs = q == null ? "w" : q > 600 ? "n" : q > 120 ? "w" : "y", ys = y == null ? "w" : y > 180 ? "n" : y > 90 ? "w" : "y";
+  const room = b.unknown ? ["n", "room at stops unknown — a stop is missing"]
+    : b.room_usd == null ? ["w", "no daily limit set"]
+    : [b.room_usd < 0 ? "n" : b.room_usd < 0.25 * (d.account.loss_cap || 1) ? "w" : "y",
+       b.room_usd < 0 ? `${money(-b.room_usd, 0)} past the daily limit if every stop is hit` : `${money(b.room_usd, 0)} of room if every stop is hit`];
+  const state = d.hold ? ["w", "on hold"] : !d.trading_enabled ? ["n", "entries off"] : ["y", "trading"];
+  el.innerHTML = `<b class="env">${E(st.env || "LIVE")}</b>
+    <span class="s-${state[0]}">${state[1]}</span>
+    <span class="s-${qs}" title="Time since the last completed 1-minute candle">prices ${ageTxt(q)} old</span>
+    <span class="s-${ys}" title="Time since the bot last compared its positions with OANDA's">broker checked ${ageTxt(y)} ago</span>
+    <button class="s-${room[0]} lv-link" data-go="desk">${room[1]}</button>
+    ${st.calendar_stale ? `<span class="s-n">holiday calendar expired</span>` : ""}`;
+  el.querySelectorAll("[data-go]").forEach(x => x.onclick = () => go(x.dataset.go));
+}
+async function pollStrip(){ try{ const d = await J("api/live/desk"); if(page !== "desk") strip(d); }catch(e){} }
+setInterval(() => { if(document.visibilityState === "visible" && page !== "desk") pollStrip(); }, 20000);
+pollStrip();
+
 /* ── new pages ── */
 const PAGES = {
   desk: ["Live desk", "Account, limits, open trades with one-tap controls, and the checklist before the next trade."],
@@ -95,13 +121,14 @@ const symName = s => ({XAUUSD:"Gold", NDQ:"NDQ", US30:"US30", US2000:"US2000"})[
 async function loadDesk(){
   try{ [DESK, RISK] = await Promise.all([J("api/live/desk"), RISK && Date.now() - (RISK._t || 0) < 60000 ? RISK : J("api/live/risk").then(r => (r._t = Date.now(), r))]); }
   catch(e){ $("#lv-desk").innerHTML = `<div class="lv-card">Couldn't load the desk (${E(e.message)}).</div>`; return; }
+  strip(DESK);
   renderDesk();
 }
 function gauge(d){
   const a = d.account, cap = a.loss_cap || 0;
   if(!cap) return "";
-  // loss from the current price to each stop (day P&L already holds the open P&L); entry-to-stop only when no price yet
-  const open = d.positions.reduce((s, p) => s + (p.to_stop_usd != null ? p.to_stop_usd : (p.risk_usd || 0)), 0);
+  // loss from the current price to each stop (day P&L already holds the open P&L) — the server's figure
+  const open = d.buffer ? d.buffer.to_stop_usd : d.positions.reduce((s, p) => s + (p.to_stop_usd != null ? p.to_stop_usd : (p.risk_usd || 0)), 0);
   const pnl = a.day_pnl || 0, span = cap * 2;                       // the track runs −limit … +limit
   const x = v => Math.max(0, Math.min(100, 50 + 50 * v / cap));
   const now = x(pnl), worst = x(pnl - open);
@@ -111,7 +138,7 @@ function gauge(d){
       <span class="risk" style="left:${worst}%;width:${Math.max(0, now - worst)}%"></span>
       <span class="zero"></span><span class="halt"></span><span class="me ${pnl >= 0 ? "u" : "d"}" style="left:${now}%"></span></div>
     <div class="lbl"><span>Halt −${money(cap, 0)}</span><span>0</span><span>+${money(cap, 0)}</span></div>
-    <div class="cap ${over ? "hot" : ""}">${open ? `If every stop is hit from here (−${money(open, 0)}), today ends at <b class="${cls(pnl - open)}">${smoney(pnl - open, 0)}</b>${over ? " — past the daily halt" : ""}.` : `Nothing at risk right now.`}</div></div>`;
+    <div class="cap ${over ? "hot" : ""}">${d.buffer && d.buffer.unknown ? `<b class="down">A stop is missing — the loss if stops are hit can't be worked out.</b> ` : ""}${open ? `If every stop is hit from here (−${money(open, 0)}), today ends at <b class="${cls(pnl - open)}">${smoney(pnl - open, 0)}</b>${over ? " — past the daily halt" : ""}.` : `Nothing at risk right now.`}</div></div>`;
 }
 function renderDesk(){
   const d = DESK, a = d.account, el = $("#lv-desk");
@@ -143,7 +170,10 @@ function renderDesk(){
     return `<div class="lv-row"><span class="grow"><b>${E(b ? b[1] : i.label)}</b><span class="mut" style="font-size:12px"> · ${(i.value * 100).toFixed(2)}%${i.capital_frac < 1 ? ` of ${Math.round(i.capital_frac * 100)}%` : ""}</span></span>
       <span class="mut num" style="font-size:12px">${i.risk_usd != null ? money(i.risk_usd, 0) + " / stop" : ""}</span>
       ${mine.length ? `<span class="lv-chip on" style="font-size:11px">${mine.length} open</span>` : ""}</div>`; }).join("");
-  const side = `<div class="lv-card"><h3>Before the next trade</h3>${checklist(d)}</div>
+  const kindIcon = {exit: "⏱", flatten: "■", calendar: "!", news: "✦"};
+  const dec = (d.decisions || []).map(x => `<div class="lv-row lv-dec k-${E(x.kind)}"><span class="num t">${E(x.time)}</span><i aria-hidden="true">${kindIcon[x.kind] || "·"}</i><span class="grow">${E(x.text)}</span></div>`).join("");
+  const side = `<div class="lv-card"><h3>Next decisions <span class="sp"></span><span class="mut" style="font-weight:500;font-size:12px">New York</span></h3><div class="lv-list">${dec || `<div class="mut">Nothing scheduled.</div>`}</div></div>
+    <div class="lv-card"><h3>Before the next trade</h3>${checklist(d)}</div>
     <div class="lv-card"><h3>Books on this account <span class="sp"></span><button class="lv-link" data-go="risk">Risk</button></h3><div class="lv-list">${books || `<div class="mut">—</div>`}</div></div>`;
   const setups = `<div class="lv-card s7"><h3>What the bot saw <span class="sp"></span><span class="mut" style="font-weight:500;font-size:12px">latest first</span></h3><div class="lv-list">${
     d.signals.filter(s => !HIDE.has(s.symbol)).sort((x, y) => String(y.ts).localeCompare(String(x.ts))).slice(0, 10).map(s => `<div class="lv-row">
@@ -162,8 +192,9 @@ function renderDesk(){
 }
 function rail(p){
   const L1 = p.side === "LONG", sgn = L1 ? 1 : -1;
-  const tgtOk = p.target_1r != null && Math.abs(p.target_1r - p.entry) < 6 * Math.abs(p.entry - (p.initial_stop ?? p.stop));
-  const pts = [p.stop, p.entry, p.last ?? p.entry].concat(tgtOk ? [p.target_1r] : []).filter(v => v != null);
+  const T = p.target !== undefined ? p.target : p.target_1r;             // the real target from the server (null = none)
+  const tgtOk = T != null;
+  const pts = [p.stop, p.entry, p.last ?? p.entry].concat(tgtOk ? [T] : []).filter(v => v != null);
   let lo = Math.min(...pts), hi = Math.max(...pts); const pad = (hi - lo) * .08 || 1; lo -= pad; hi += pad;
   const x = v => ((v - lo) / (hi - lo)) * 100;
   const xs = v => L1 ? x(v) : 100 - x(v);                              // profit is always to the right
@@ -173,10 +204,17 @@ function rail(p){
     <span class="fill ${(now - p.entry) * sgn >= 0 ? "u" : "d"}" style="left:${Math.min(a, b)}%;width:${Math.abs(b - a)}%"></span>
     <span class="tk stop" style="left:${xs(p.stop)}%"><em>Stop ${f(p.stop)}</em></span>
     <span class="tk entry" style="left:${a}%"><em>Entry ${f(p.entry)}</em></span>
-    ${tgtOk ? `<span class="tk tgt" style="left:${xs(p.target_1r)}%"><em>Target ${f(p.target_1r)}</em></span>` : ""}
+    ${tgtOk ? `<span class="tk tgt" style="left:${xs(T)}%"><em>Target ${f(T)}</em></span>` : ""}
     <span class="now" style="left:${b}%"></span></div>`;
 }
 const fmt2 = sym => v => fmt(v, sym === "XAUUSD" ? 2 : 1);
+function preview(p, f){
+  /* preview only — never an order: banking a share of the position now locks its open P&L (equity doesn't move at
+     that instant) and takes that share's loss-to-stop out of the "if every stop is hit" figure */
+  const b = (DESK && DESK.buffer) || {}, cut = (p.to_stop_usd || 0) * f;
+  if(b.unknown || b.room_usd == null) return `Banking ${f * 100}% removes about ${money(cut, 0)} of loss-to-stop.`;
+  return `Banking ${f * 100}% now: loss if every stop is hit falls from ${money(b.to_stop_usd, 0)} to ${money(b.to_stop_usd - cut, 0)}; room before the daily limit goes from <b class="${cls(b.room_usd)}">${smoney(b.room_usd, 0)}</b> to <b class="${cls(b.room_usd + cut)}">${smoney(b.room_usd + cut, 0)}</b> (before spread and slippage).`;
+}
 function posCard(p){
   const k = id => armed[p.id + ":" + id];
   const beDone = (p.be - p.stop) * (p.side === "LONG" ? 1 : -1) <= 0;
@@ -184,14 +222,17 @@ function posCard(p){
     <div class="hd"><span class="side ${p.side[0]}">${p.side}</span><b>${E(symName(p.symbol))}</b>
       <span class="rnow"><span class="num ${cls(p.unrealized)}">${smoney(p.unrealized, 2)}</span><small class="num ${cls(p.r_now)}">${p.r_now == null ? "—" : R(p.r_now)}</small></span>
       <span class="mut sub">${E(stratLabel(p.strategy))} · ${ago(p.opened)} ago · at risk ${money(p.risk_usd, 0)}</span></div>
+    ${(p.hazards || []).length ? `<div class="lv-hz">${p.hazards.map(h => `<span class="hz-${E(h.level)}">${E(h.text)}</span>`).join("")}</div>` : ""}
     ${rail(p)}
+    ${p.plan ? `<div class="lv-plan mut">Out: ${E(p.plan)}${p.target != null ? ` · target ${E(fmt2(p.symbol)(p.target))} ${E(p.target_how || "")}` : ""} · by <b class="num">${E(p.deadline)}</b> NY <span title="${E(p.deadline_why)}">(${E(p.deadline_why)})</span></div>` : ""}
     ${p.pending_close ? `<div class="lv-msg down">Close pending at OANDA (${E(p.pending_close)}) — retrying every bar</div>` : ""}
     <div class="lv-acts">
       <button class="lv-btn" data-act="chart">Chart</button>
-      <button class="lv-btn" data-act="breakeven" ${beDone ? "disabled" : ""}>Stop → break-even</button>
+      <button class="lv-btn" data-act="breakeven" ${beDone ? "disabled" : ""} title="Moves the stop to entry + 0.1R">Lock +0.1R (${E(fmt2(p.symbol)(p.be))})</button>
       <button class="lv-btn ${k("close") ? "arm" : "danger"}" data-act="close">${k("close") ? "Tap again to close" : "Close"}</button></div>
     <details data-id="${E(p.id)}"><summary>Bank part, move the stop, add a note</summary>
-      <div class="lv-acts" style="margin-top:8px"><button class="lv-btn" data-act="partial" data-frac="0.5">Bank 50%</button><button class="lv-btn" data-act="partial" data-frac="0.25">Bank 25%</button></div>
+      <div class="lv-acts" style="margin-top:8px">${[0.5, 0.25].map(f => `<button class="lv-btn ${k("partial" + f) ? "arm" : ""}" data-act="partial" data-frac="${f}">${k("partial" + f) ? "Tap again to bank " + f * 100 + "%" : "Bank " + f * 100 + "%"}</button>`).join("")}</div>
+      ${[0.5, 0.25].filter(f => k("partial" + f)).map(f => `<div class="lv-preview">${preview(p, f)}</div>`).join("")}
       <div class="lv-inline"><input data-keep="stop:${E(p.id)}" inputmode="decimal" placeholder="New stop (only toward profit)" aria-label="New stop price"><button class="lv-btn" data-act="stop">Move stop</button></div>
       <div class="lv-inline"><input data-keep="note:${E(p.id)}" placeholder="Note for the journal" aria-label="Trade note" value="${E(p.note || "")}"><button class="lv-btn" data-act="note">Save note</button></div></details>
     <div class="lv-msg" data-msg></div></div>`;
@@ -237,6 +278,9 @@ function wireDesk(){
       const act = b.dataset.act, key = id + ":" + act;
       if(act === "chart") return openLiveChart(id);
       if(act === "close" && !armed[key]){ armed[key] = true; renderDesk(); setTimeout(() => { delete armed[key]; if(page === "desk") renderDesk(); }, 4000); return; }
+      const pkey = id + ":partial" + b.dataset.frac;
+      if(act === "partial" && !armed[pkey]){ armed[pkey] = true; renderDesk(); setTimeout(() => { delete armed[pkey]; if(page === "desk") renderDesk(); }, 8000); return; }
+      delete armed[pkey];
       delete armed[key];
       b.disabled = true;
       try{

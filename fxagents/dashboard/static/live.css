@@ -174,3 +174,19 @@ body.fxlive .top{box-shadow:inset 0 3px 0 var(--live)}
 .lv-tchart{height:min(58vh,480px);border:1px solid var(--line);border-radius:14px;overflow:hidden;background:var(--card)}
 .lv-legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--muted);margin-top:8px}
 .lv-legend i{display:inline-block;width:14px;height:3px;border-radius:2px;vertical-align:middle;margin-right:6px}
+
+/* Dec 16 2026: status line, warnings, plan, next decisions, partial preview (Gemini + ChatGPT dashboard reviews) */
+.lv-strip{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;padding:8px 16px;font-size:13px;border-bottom:1px solid var(--line);background:var(--card)}
+.lv-strip .env{font-size:12px;letter-spacing:.02em;color:var(--live)}
+.lv-strip span,.lv-strip button{display:inline-flex;align-items:center;gap:6px;min-height:28px}
+.lv-strip span::before,.lv-strip button::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--muted)}
+.lv-strip .s-y::before{background:var(--up)}.lv-strip .s-w::before{background:var(--warn)}.lv-strip .s-n::before{background:var(--down)}
+.lv-strip .s-n{color:var(--down);font-weight:600}.lv-strip button{font-size:13px}
+.lv-hz{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 2px}
+.lv-hz span{font-size:12.5px;font-weight:600;padding:3px 9px;border-radius:999px;background:var(--card-2)}
+.lv-hz .hz-n{background:var(--live-soft);color:var(--live)}.lv-hz .hz-w{background:rgb(183 121 31 / .14);color:var(--warn)}.lv-hz .hz-y{background:var(--ok-soft);color:var(--up)}
+.lv-plan{font-size:13px;margin:6px 0 2px;line-height:1.45}
+.lv-dec .t{min-width:44px;font-weight:600}.lv-dec i{font-style:normal;width:16px;text-align:center;color:var(--muted)}
+.lv-dec.k-calendar i,.lv-dec.k-calendar .t{color:var(--warn)}.lv-dec.k-news i{color:var(--accent)}
+.lv-preview{font-size:13px;margin-top:8px;padding:9px 11px;border-radius:9px;background:var(--accent-soft);line-height:1.45}
+@media (max-width:640px){.lv-strip{padding:8px 16px;gap:4px 12px;font-size:12.5px}}
