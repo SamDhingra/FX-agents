@@ -139,7 +139,7 @@ class JevScorer:
         fb = bool(self.live and source != "jev")
         if fb:
             self._warn(kind, meta)
-        return {"answers": out, "source": source, "fallback": fb, "error": meta.get("jev_error")}
+        return {"answers": out, "source": source, "fallback": fb, "error": meta.get("jev_error"), "model": meta.get("model")}
 
     def _warn(self, kind: str, meta: dict) -> None:
         """One alert per kind per 30 minutes, so an outage is visible without flooding the alert list."""
@@ -250,7 +250,8 @@ class JevScorer:
         res = await self._ask("breakout_follow", info, questions, fb, {"symbol": info.get("symbol"),
                                                                       "strategy": info.get("strategy")})
         a = res["answers"].get("follow", fb["follow"])
-        return {"prob": a["value"], "confidence": a["confidence"], "source": res["source"], "fallback": res["fallback"]}
+        return {"prob": a["value"], "confidence": a["confidence"], "source": res["source"], "fallback": res["fallback"],
+                "model": res.get("model")}
 
     # ── 3. pyramid add: is continuation likely ────────────────────────────
     async def continuation(self, info: dict) -> dict:

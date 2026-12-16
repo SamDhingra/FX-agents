@@ -208,8 +208,10 @@ class BreakoutTrader(Agent):
         pos.meta["jev_follow"] = (g or {}).get("prob")
         pos.risk_per_unit = abs(px - pos.initial_stop)
         pos.last_price = px
+        sc = (self.state.bias.get(sym) or {}).get("score", 0) or 0          # the higher-timeframe bias Jev was shown
         pos.log(self.now(), "entry", price=px, qty=qty, stop=stop, risk_ccy=round(qty * pos.risk_per_unit * mult, 2),
-                jev=(g or {}).get("prob"))
+                jev=(g or {}).get("prob"), jev_source=(g or {}).get("source"), jev_model=(g or {}).get("model"),
+                htf_aligned=int((1 if sc > 0 else -1 if sc < 0 else 0) * side))      # for research/jev_gate (Dec 16 2026)
         self.state.positions[pos.id] = pos
         self.ctx.journal.add_signal(rec | {"action": "taken", "why": f"qty {qty}, jev follow {(g or {}).get('prob')}"})
         await self.bus.publish("position_opened", pos)

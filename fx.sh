@@ -696,6 +696,9 @@ PY
              #   ./fx.sh lab add trend_pullback --params '{"ema": 50}' --symbols XAUUSD NDQ --tfs 15min 30min --note "…"
              #   ./fx.sh lab run <id> [--days 365] · ./fx.sh lab list · ./fx.sh lab promote <id> · ./fx.sh lab reject <id>
              $DC exec -T fxagents nice -n 15 python -m fxagents.lab "${@:2}" ;;
+  jevgate)   # Jev as a filter on the gold breakout — registered Dec 16 2026 (research/jev_gate); counts until 100 trades
+             $DC exec -T fxagents python -m fxagents.jev_gate </dev/null
+             [[ -f "$HOME/.ssh/fx_results" ]] && ./fx.sh publish ;;
   jevcheck)  # does Jev's grade predict results? every book's journal → data/year_test/jev_check, published to GitHub
              $DC exec -T fxagents python -m fxagents.jev_check | head -60
              [[ -f "$HOME/.ssh/fx_results" ]] && ./fx.sh publish ;;
