@@ -49,6 +49,29 @@ def paper_trades(cfg, book: str) -> list[dict]:
     return [r for r in Journal(str(path)).trades(limit=5000) if str(r.get("strategy") or "").startswith(book)]
 
 
+def _paper_path(cfg, book: str) -> str | None:
+    from .agents.setup_first import shadow_db_for, shadow_modes
+    modes = shadow_modes(cfg)
+    return shadow_db_for(cfg, book, first=modes[0] == book) if book in modes else None
+
+
+def _signal_counts(path: str, book: str, since: pd.Timestamp) -> dict:
+    j = Journal(path)
+    rows = j.db.execute("SELECT ts, action, why FROM signals WHERE strategy LIKE ?", (book + "%",)).fetchall()
+    c = {"taken": 0, "news": 0, "other": 0}
+    for ts, action, why in rows:
+        try:
+            if pd.Timestamp(ts) < since:
+                continue
+        except (ValueError, TypeError):
+            continue
+        if action == "taken":
+            c["taken"] += 1
+        elif action == "rejected":
+            c["news" if str(why or "").lower().startswith("news blackout") else "other"] += 1
+    return c
+
+
 def pair(r: dict, paper: list[dict]) -> dict | None:
     t = pd.Timestamp(r["opened"])
     best = None
@@ -111,6 +134,18 @@ def run(days: int, out: Path = Path("data/year_test/prenews")) -> str:
                            f"{q.get('exit_reason') or ''} |" for r, q in pr]
     if detail:
         md += ["", "| book | entered (NY) | side | step | account R | paper R | paper exit |", "|---|---|---|---|---|---|---|"] + detail
+    # Dec 16 2026: does news cost trades? The pre-news step only acts on OPEN trades (lock or close); entries are
+    # skipped by the separate news blackout. Counted from the signals log, account and paper side by side.
+    md += ["", "## Entries skipped by the news blackout", "",
+           "The pre-news step itself never stops a trade from opening; the news blackout (minutes around a release) does.",
+           "", "| book | where | taken | skipped for news | other rejections |", "|---|---|---|---|---|"]
+    for b in BOOKS:
+        for where, path in (("account", cfg["storage"]["db_path"]), ("paper", _paper_path(cfg, b))):
+            if not path or not Path(path).exists():
+                continue
+            c = _signal_counts(path, b, since)
+            if sum(c.values()):
+                md.append(f"| {b} | {where} | {c['taken']} | {c['news']} | {c['other']} |")
     out.mkdir(parents=True, exist_ok=True)
     text = "\n".join(md) + "\n"
     (out / "report.md").write_text(text)
