@@ -112,3 +112,12 @@ app with these rules frozen. A failure closes that strategy; nothing is re-tuned
 ## Command
 
 `./fx.sh gemcontest seen` → `data/year_test/gem_contest_seen/report.md`; `./fx.sh gemcontest vault` only after a pass.
+
+## Outcome, seen 2021 → Sep 2026 (run Dec 16 2026)
+
+- **S1 NA-MOM: PASS.** 685 trades, +0.108R (95% +0.023 to +0.197), 2× spread +0.097, halves +0.162 / +0.050, beats random
+  side by +0.084 (95% +0.025 to +0.146) and long-at-10:00 by +0.078 (95% −0.027 to +0.185). Information: 2026 −0.104
+  (85 trades); shuffle p = 0.003. Next: the vault, once.
+- **S2 TSMOM-D: closed.** 278 trades, +0.017R (95% −0.172 to +0.211), halves −0.055 / +0.098, below long-on-the-same-dates
+  by −0.110 (shorts −0.406R).
+- **S3 R2K-NDQ-FADE: closed.** 473 trades, +0.007R (95% −0.049 to +0.061); short-every-day −0.001.
