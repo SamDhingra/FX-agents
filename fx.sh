@@ -171,6 +171,10 @@ PY
              need_env; mkdir -p logs
              BUILDKIT_PROGRESS=plain $DC build fxagents </dev/null >logs/export-build.log 2>&1 || { echo "build failed — see logs/export-build.log"; exit 1; }
              $DC run --rm --no-deps -T -e FX_MODE=sim fxagents python -m fxagents.export_history "${@:2}" </dev/null ;;
+  prenews)   # what the account's pre-news safety step did to the rule books (read-only, Dec 16 2026)
+             #   ./fx.sh prenews [days=90] → data/year_test/prenews/report.md
+             $DC exec -T fxagents python -m fxagents.prenews_report --days "${2:-90}" </dev/null
+             [[ -f "$HOME/.ssh/fx_results" ]] && ./fx.sh publish ;;
   mgmtreplay) # the bot's REAL trades of the last N days replayed under other management rules (read-only)
              #   ./fx.sh mgmtreplay [days=7] [--books live playbook …]  → data/year_test/mgmt_replay/report.md
              $DC exec -T fxagents python -m fxagents.mgmt_replay --days "${2:-7}" "${@:3}" </dev/null

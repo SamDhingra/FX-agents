@@ -33,6 +33,7 @@ import pandas as pd
 
 from ..broker import OrderRejected
 from ..models import Bar, Position
+from ..market_calendar import window_block
 from .core import Agent
 from .trading import account_block, account_margin_cap, floor_step, half_spread, qty_rules
 
@@ -161,11 +162,13 @@ class BreakoutTrader(Agent):
         stop = round(fill * (1 - side * self.sl_pct / 100) / q) * q
         rec = {"ts": self.now().isoformat(), "symbol": sym, "strategy": STRATEGY, "side": side, "entry": round(fill, 6),
                "stop": stop, "quality": None, "confidence": None}
-        g = await self.jev_follow(sym, side, fill, stop, rh, rl)       # logged only — never gates the trade
-        if g:
-            rec.update(quality=g.get("prob"), confidence=g.get("confidence"))
         if not self.state.trading_enabled:
             return self._reject(rec, f"trading halted: {self.state.halt_reason}")
+        # Dec 16 2026 (ChatGPT gold review): a holiday stop before the 17:00 UTC exit → no entry (the exit can't happen)
+        ex = (pd.Timestamp(self.now()).tz_convert("UTC").normalize() + pd.Timedelta(hours=17)).tz_convert(self.cfg["timezone"])
+        why = window_block(self.now(), sym, ex.hour * 60 + ex.minute)
+        if why:
+            return self._reject(rec, why)
         if self.on_account:
             why = account_block(self.cfg, self.state, sym, side)
             if why:
@@ -185,19 +188,24 @@ class BreakoutTrader(Agent):
             qty = account_margin_cap(self.cfg, self.state, ic, fill, equity, qty, step)
         if dist <= 0 or qty < min_u:
             return self._reject(rec, f"{min_u:g} unit(s) exceed the {self.risk_pct:.2%} risk budget")
-        pos = Position(sym, side, STRATEGY, stop, stop, dist, 99.0, self.now(),
-                       jev_quality=(g or {}).get("prob"), jev_confidence=(g or {}).get("confidence"),
-                       jev_source=(g or {}).get("source", "none"),
+        pos = Position(sym, side, STRATEGY, stop, stop, dist, 99.0, self.now(), jev_source="none",
                        reason=f"Breakout {'above' if side > 0 else 'below'} the 00–07 GMT+3 range "
                               f"{rl:.2f}–{rh:.2f}; stop {self.sl_pct:g}%, flat 20:00 GMT+3",
                        bias_mode="n/a")
         pos.meta.update(external_mgmt=True, no_pyramid=True, max_hold=10 ** 6, range_high=round(rh, 4),
-                        range_low=round(rl, 4), trigger=round(rh if side > 0 else rl, 4),
-                        jev_follow=(g or {}).get("prob"))
+                        range_low=round(rl, 4), trigger=round(rh if side > 0 else rl, 4))
         try:
             px = await self.ctx.broker.open(pos, qty, fill - side * hs)     # the broker adds the half-spread back
         except OrderRejected as e:
             return self._reject(rec, f"broker guard: {e}")
+        # Jev's follow-through read is advisory and only logged, so it's asked AFTER the order (Dec 16 2026, ChatGPT
+        # gold review: waiting for it delayed the account's market order by the length of a model call)
+        g = await self.jev_follow(sym, side, px, stop, rh, rl)
+        if g:
+            rec.update(quality=g.get("prob"), confidence=g.get("confidence"))
+            pos.jev_quality, pos.jev_confidence = g.get("prob"), g.get("confidence")
+            pos.jev_source = g.get("source", "none")
+        pos.meta["jev_follow"] = (g or {}).get("prob")
         pos.risk_per_unit = abs(px - pos.initial_stop)
         pos.last_price = px
         pos.log(self.now(), "entry", price=px, qty=qty, stop=stop, risk_ccy=round(qty * pos.risk_per_unit * mult, 2),
