@@ -75,3 +75,11 @@ controls and reports.
    but never replaces this one.
 6. **If it passes,** the follow-up halving book also records the spread paid at each half-close, so a wider spread at
    the breakout shows in its record (gate 3's halving = 0.5 × skipping equivalence holds before that cost).
+
+### Scorecard fit result (Dec 17 2026, frozen)
+
+`./fx.sh jevgate fit` on 1,461 gold breakout trades (2021 → 2026, avg +0.055R). Every ridge weight came out tiny
+(largest +0.025R per sd, range height), so the ridge rule predicted R > 0 for every trade and kept 100% in both
+stretches. As registered, the control is therefore **the best single fact: keep when 15-minute momentum in the
+trade's direction ≥ 1.238 × ATR14** (the median), which keeps 49% of 2021–23 and 52% of 2024–26. Frozen in
+`research/jev_gate/scorecard.json`; the threshold is the published report's 4-figure value.
