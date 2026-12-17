@@ -26,6 +26,7 @@ live_app:
     max_drawdown_pct: 0.70
     max_margin_pct_per_position: 0.90
     max_margin_pct_total: 0.95
+    lots: 0.10                  # the most a fixed lot size per rule book may be (Risk page)
   hide: [US30, US2000, USDJPY]  # not shown on the live dashboard (USDJPY: the practice paper book only)
 
 selector:
@@ -86,12 +87,16 @@ gold_breakout_account:          # gold overnight-range breakout on the whole acc
   allow_live: true
   symbols: [XAUUSD]
   risk_pct: 0.03
+  lots: 0.03                    # Dec 16 2026 (Sam): fixed 0.03 lot (3 oz) per trade instead of sizing by risk;
+                                # still cut to the 20% risk ceiling and the margin limits (Risk page to change)
 
 h1_trend_account:               # gold H1 volatility trend on the whole account
   enabled: true
   allow_live: true
   symbols: [XAUUSD]
   risk_pct: 0.03
+  lots: 0.03                    # Dec 16 2026 (Sam): fixed 0.03 lot (3 oz) per trade instead of sizing by risk;
+                                # still cut to the 20% risk ceiling and the margin limits (Risk page to change)
 
 shadow:
   enabled: true

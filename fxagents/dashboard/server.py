@@ -34,10 +34,16 @@ def snapshot(ctx) -> dict:
     st, cfg = ctx.state, ctx.cfg
     inst = cfg["instruments"]
     from .spark import price_path
+    from . import posinfo
     store = getattr(ctx, "store", None)
-    positions = [units.position(cfg, p.to_public(float(inst[p.symbol]["multiplier"])))
-                 | {"spark": price_path(store, p.symbol, p.opened_ts) if store is not None else []}
-                 for p in st.positions.values() if p.status == "open"]
+
+    def pub(p):
+        mult, tgt = float(inst[p.symbol]["multiplier"]), posinfo.fixed_target(p)
+        return (units.position(cfg, p.to_public(mult))
+                | {"spark": price_path(store, p.symbol, p.opened_ts) if store is not None else [],
+                   "target": round(tgt, 4) if tgt is not None else None,     # no far-off 99R target for rule books
+                   "bias_now": posinfo.bias(st, cfg, p), **posinfo.money(p, mult, tgt)})
+    positions = [pub(p) for p in st.positions.values() if p.status == "open"]
     unreal = sum(p["unrealized"] for p in positions)
     open_risk = 0.0
     for p in st.positions.values():

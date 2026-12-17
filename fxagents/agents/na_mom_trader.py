@@ -31,7 +31,7 @@ from ..broker import OrderRejected
 from ..models import Bar, Leg, Position
 from ..market_calendar import window_block
 from .core import Agent
-from .trading import account_block, account_margin_cap, floor_step, half_spread, qty_rules
+from .trading import account_block, account_margin_cap, book_qty, floor_step, half_spread, qty_rules
 
 STRATEGY = "na_mom"
 LOOKBACK, K, STOP_SIG, STOP_MIN = 14, 1.25, 1.0, 0.0035
@@ -276,11 +276,10 @@ class NaMomTrader(Agent):
         mult = float(ic["multiplier"])
         step, min_u = qty_rules(ic)
         risk = (e0 - stop) * side
-        qty = min(floor_step(equity * self.risk_pct / (risk * mult), step), float(ic["max_units"]))
-        if self.on_account:
-            qty = account_margin_cap(self.cfg, self.state, ic, e0, equity, qty, step)
+        qty, how = book_qty(self.cfg, self.state, getattr(self, "_risk_src", None), ic, sym, e0, equity, risk,
+                            self.risk_pct, step, self.on_account)
         if qty < min_u:
-            return self._reject(rec, f"{min_u:g} unit(s) exceed the {self.risk_pct:.2%} risk budget or the margin room")
+            return self._reject(rec, f"{min_u:g} unit(s) exceed the size allowed ({how})")
         q = float(ic.get("tick_size") or 0)
         if q:
             stop = round(stop / q) * q

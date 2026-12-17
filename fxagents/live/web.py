@@ -25,6 +25,7 @@ import pandas as pd
 from fastapi import HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from ..agents.trading import half_spread
+from ..units import lot_units as _lot_units
 from ..dashboard.jsonsafe import JSONResponse
 
 from .auth import AuthStore, otpauth_uri, store_for
@@ -384,6 +385,16 @@ def install(app, ctx) -> Gate:
         u = gate.require(request, "owner")
         b = await request.json()
         key, value = str(b.get("key", "")), b.get("value")
+        if "lots" in b:                       # Dec 16 2026: a fixed lot size for a rule book (0 = size by risk)
+            try:
+                RC.check_lots(ctx.cfg, key, b.get("lots"))
+            except ValueError as e:
+                raise HTTPException(400, str(e)) from None
+            if RC.lots_increase(ctx.cfg, key, b.get("lots")) and not auth.check_code(u["id"], str(b.get("code", ""))):
+                raise HTTPException(403, "authenticator code needed to raise the lot size")
+            ch = RC.set_lots(ctx.cfg, key, b.get("lots"), u["name"])
+            auth.log(u["id"], "risk", f"{key} lots {ch['old']:g} → {ch['new']:g}")
+            return risk_data(ctx)
         try:
             RC.check(ctx.cfg, key, value)
         except ValueError as e:
@@ -528,7 +539,7 @@ def desk_data(ctx) -> dict:
             exit_px = p.last_price - p.side * half_spread(cfg, p.symbol)
             to_stop = round(max(0.0, (exit_px - p.stop) * p.side) * p.open_qty * mult, 2)
         pos.append({"id": p.id, "to_stop_usd": to_stop, "stop_missing": not p.stop, "symbol": p.symbol, "side": "LONG" if p.side > 0 else "SHORT", "strategy": p.strategy,
-                    "qty": p.open_qty, "entry": p.entry, "stop": p.stop, "initial_stop": p.initial_stop,
+                    "qty": p.open_qty, "lots": round(p.open_qty * mult / _lot_units(cfg, p.symbol), 2), "entry": p.entry, "stop": p.stop, "initial_stop": p.initial_stop,
                     "last": p.last_price, "r_now": _r_now(p), "stage": p.stage, "partial_done": p.partial_done,
                     "opened": p.opened_ts.isoformat() if p.opened_ts is not None else None,
                     "unrealized": round((p.last_price - p.avg_entry) * p.side * p.open_qty * mult, 2) if p.last_price else None,
@@ -684,6 +695,9 @@ def desk_extras(ctx, rows: list[dict], day_pnl: float, loss_cap: float, news: li
         if str(p.strategy or "").startswith("gold_breakout"):
             r["gain_atr"] = gain_in_ranges(ctx, p)
         r["spark"] = spark(ctx, p)
+        from ..dashboard import posinfo
+        r["bias_now"] = posinfo.bias(st, cfg, p)
+        r.update(posinfo.money(p, float(cfg["instruments"][p.symbol]["multiplier"]), plan["target"]))
         decisions.append({"min": plan["deadline_min"], "time": plan["deadline"], "kind": "exit",
                           "text": f"{r['symbol']} {r['side'].lower()}: {plan['deadline_why']}"})
     early = close_minute(now.date())

@@ -27,7 +27,10 @@ The owner sees the full dashboard, the same one as practice, with the live pages
   - Open trades with a price rail (stop, entry, now, target), Chart, Stop to break-even and Close. Partial closes,
     stop moves and notes fold away under each trade.
   - The pre-trade checklist, the books trading the account, what the bot saw, and markets.
-- **Risk:** risk per trade for each book and the account limits. Raising needs an authenticator code. The ceilings in
+- **Risk:** risk per trade for each book and the account limits. Raising needs an authenticator code. Each rule book
+  can also trade a fixed **lot size** instead (gold breakout and gold H1 trend start at 0.03 lot = 3 oz, Dec 16 2026);
+  a new or larger lot needs the code, a fixed lot is still cut to the book's risk ceiling and the margin limits, and
+  `live_app.ceilings.lots` (0.10) is the most it can be. "Size by risk %" goes back to the percentage. The ceilings in
   `config.live.yaml` can only be changed on the server. The page also shows which listed playbook strategies have a
   cell (strategies in `playbook.pinned` always do).
 
