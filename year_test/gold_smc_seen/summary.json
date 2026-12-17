@@ -1,0 +1,71 @@
+{
+ "H1": {
+  "skipped": 637,
+  "n": 1443,
+  "avg_skipped": 0.036393826343825805,
+  "avg_kept": 0.06969716065353779,
+  "d": -0.016065743160787974,
+  "lo": -0.042108665905578706,
+  "hi": 0.0051959969792807655,
+  "halves": [
+   -0.015552821550339543,
+   -0.016577954353493393
+  ],
+  "p_random": 0.19,
+  "gates": {
+   "\u2265 100 days skipped": true,
+   "95% range above 0": false,
+   "both halves > 0": false,
+   "beats random skips (p < 0.05)": false
+  },
+  "pass": false
+ },
+ "H2": {
+  "changed": 1322,
+  "n": 1443,
+  "avg": -0.001364913070976225,
+  "d": -0.056360601822028546,
+  "lo": -0.0924760692814788,
+  "hi": -0.024163033485978824,
+  "halves": [
+   -0.03252651072672751,
+   -0.0801616817108264
+  ],
+  "d_2x": -0.07173095992333293,
+  "gates": {
+   "\u2265 100 days changed": true,
+   "95% range above 0": false,
+   "both halves > 0": false,
+   "> 0 with an extra spread": false
+  },
+  "pass": false
+ },
+ "H3": {
+  "n": 1225,
+  "avg": -0.1761028741986862,
+  "lo": -0.26890346708707036,
+  "hi": -0.09602505155839479,
+  "avg_2x": -0.23641550378446174,
+  "win": 0.2726530612244898,
+  "halves": [
+   -0.2204149487636991,
+   -0.13186308686787393
+  ],
+  "plain_n": 1287,
+  "plain_avg": -0.14294323220448082,
+  "day_d": -0.1121097607399908,
+  "gates": {
+   "\u2265 100 reversals": true,
+   "95% range above 0": false,
+   "2\u00d7 costs > 0": false,
+   "both halves > 0": false,
+   "beats the plain reversal": false
+  },
+  "pass": false
+ },
+ "judged": [
+  "H1",
+  "H2",
+  "H3"
+ ]
+}
