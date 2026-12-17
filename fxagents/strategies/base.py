@@ -166,6 +166,10 @@ class Strategy:
             s.features.setdefault("risk_atr", float(risk / a[s.i]) if a[s.i] else None)
             s.features["draw"] = drawing(df, s)
             out.append(s)
+        # chronological, stable (same-bar order kept). Mirror detectors (strategies/smc.py) emit every long, then
+        # every short; the simulator's one-trade-at-a-time check takes signals in list order, so a later long could
+        # wipe out an earlier short (GPT Stoic SBS audit, Dec 17 2026).
+        out.sort(key=lambda s: s.i)
         return out
 
     def variants(self, max_n: int = 8, rng: np.random.Generator | None = None) -> list[dict]:
