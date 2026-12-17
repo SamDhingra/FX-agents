@@ -1205,3 +1205,40 @@ class FlattenSupervisor(Agent):
             self.state.alert("error", msg)
             await self.bus.publish("alert", {"msg": msg, "event": "kill_switch", "title": "⚠ FX-Agents"})
         return False
+
+
+def book_lots(src: dict | None) -> float:
+    """The owner's fixed lot size for an account book (`<book>_account.lots`), 0 = size by risk."""
+    try:
+        return max(0.0, float((src or {}).get("lots") or 0))
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def book_qty(cfg, state, src: dict | None, ic: dict, sym: str, price: float, equity: float, dist: float,
+             risk_pct: float, step: float, on_account: bool) -> tuple[float, str]:
+    """Order size for a rule book (Dec 16 2026, Sam: fixed lots on the live account).
+    - `lots` set on the account book: that many lots (lots × lot units ÷ multiplier), but never more than the book's
+      risk ceiling (`live_app.ceilings.rules` × equity at the stop) — a fixed lot can't get round the ceiling;
+    - otherwise: `risk_pct` of equity at the stop, as before.
+    Then the instrument's max units and, on the account, the margin budgets. Returns (units, how it was sized)."""
+    from .. import risk_controls
+    from ..units import lot_units
+    mult = float(ic.get("multiplier", 1) or 1)
+    if dist <= 0:
+        return 0.0, "no stop distance"
+    lots = book_lots(src) if on_account else 0.0
+    if lots > 0:
+        qty, how = floor_step(lots * lot_units(cfg, sym) / mult, step), f"fixed {lots:g} lot"
+        cap = risk_controls.ceilings(cfg)["rules"]
+        top = floor_step(equity * cap / (dist * mult), step)
+        if qty > top:
+            qty, how = top, f"fixed {lots:g} lot cut to the {cap:.0%} risk ceiling"
+    else:
+        qty, how = floor_step(equity * risk_pct / (dist * mult), step), f"{risk_pct:.2%} risk"
+    qty = min(qty, float(ic.get("max_units", qty) or qty))
+    if on_account and qty > 0:
+        cut = account_margin_cap(cfg, state, ic, price, equity, qty, step)
+        if cut < qty:
+            qty, how = cut, how + ", cut to the margin room"
+    return qty, how

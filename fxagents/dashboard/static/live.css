@@ -227,3 +227,8 @@ body.fxlive .top{box-shadow:inset 0 3px 0 var(--live)}
 .lv-expo .bar{height:6px;border-radius:9px;background:var(--line);overflow:hidden;display:block}.lv-expo .bar i{display:block;height:100%;background:var(--accent);border-radius:9px}
 @media (max-width:640px){.lv-expo .ex{grid-template-columns:30px 1fr 1fr;row-gap:6px}.lv-expo .bar{grid-column:2/-1}}
 @media (min-width:1200px){.ck-vg{grid-template-columns:250px minmax(0,1fr);align-items:center;column-gap:28px}.ck-vg .vrows{margin-top:0}}
+/* fixed lot size per rule book (Dec 16 2026) */
+.lv-lots{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-top:10px;padding-top:10px;border-top:1px dashed var(--line)}
+.lv-lots [data-lotcoderow],.lv-lots .lv-msg{flex-basis:100%}
+.lv-rk.fixed input[type=range]{opacity:.45}
+.lv-lots .lv-inline{align-items:center}.lv-lots .lv-msg:empty{display:none}

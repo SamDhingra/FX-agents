@@ -5803,6 +5803,20 @@ window.voltGauge = function(frac, opts = {}){
 .vt-x .pcard,.vt-x .lv-pos{margin-top:0}
 .vt-x .pcard>.h.prow,.vt-x .lv-pos>.hd{display:none}
 .vt-empty{padding:26px 6px;color:var(--muted);text-align:center}
+/* bias, risk and target in dollars for one open trade (Dec 16 2026) */
+.vt-facts{display:grid;grid-template-columns:1.5fr 1fr 1fr 1fr;gap:1px;background:var(--line);border:1px solid var(--line);border-radius:10px;overflow:hidden;margin:10px 0 12px}
+.vt-facts>div{background:var(--card);padding:10px 12px;min-width:0}
+.vt-facts small{display:block;color:var(--muted);font-size:11.5px;margin-bottom:3px}
+.vt-facts b{font-size:14px;font-weight:650;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.vt-facts em{font-style:normal;color:var(--muted);font-size:11.5px;display:block;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.vt-facts .with{color:var(--up)}.vt-facts .against{color:var(--down)}.vt-facts .neutral{color:var(--warn)}
+.vt-tfs{display:inline-flex;gap:6px;margin-left:6px;font-size:11.5px;font-weight:600;vertical-align:1px}
+.vt-tfs i{font-style:normal}.vt-tfs .u{color:var(--up)}.vt-tfs .d{color:var(--down)}.vt-tfs .f{color:var(--muted)}
+.vt-inst b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.vt-bi{font-size:11.5px;font-weight:550;color:var(--muted);margin-left:8px;letter-spacing:0}
+.vt-bdot{display:inline-block;width:7px;height:7px;border-radius:50%;margin:0 5px 1px 0;vertical-align:middle;background:var(--muted)}
+.vt-bdot.with{background:var(--up)}.vt-bdot.against{background:var(--down)}.vt-bdot.neutral{background:var(--warn)}
+@media (max-width:760px){.vt-facts{grid-template-columns:1fr 1fr}.vt-facts>div:first-child{grid-column:span 2}}
 @media (max-width:760px){
   .vt-cols,.vt-main{grid-template-columns:minmax(0,1.5fr) auto auto 18px}
   .vt-cols .m,.vt-main .m{display:none}
@@ -5829,7 +5843,7 @@ window.VT = (() => {
   /* o = {id, symbol, side, strategy, sub, entry, mark, spark, pnl, r, closedAt} */
   const row = (o, open, closed) => `<div class="vt-row${open ? " open" : ""}" data-vt="${esc(o.id)}">
     <button class="vt-main" type="button" aria-expanded="${open ? "true" : "false"}" aria-label="${esc(o.symbol)} ${o.side.toLowerCase()}, ${o.pnl == null ? "" : smoney(o.pnl, 2)}">
-      <span class="vt-inst">${av(o.symbol)}<span style="min-width:0"><b>${esc(o.label || o.symbol)}</b><small>${esc(o.sub || strat(o.strategy))}</small></span></span>
+      <span class="vt-inst">${av(o.symbol)}<span style="min-width:0"><b>${esc(o.label || o.symbol)}${o.biasHtml ? `<span class="vt-bi">${o.biasHtml}</span>` : ""}</b><small>${esc(o.sub || strat(o.strategy))}</small></span></span>
       ${side(o.side)}<span class="num m">${px(o.symbol, o.entry)}</span><span class="num m">${px(o.symbol, o.mark)}</span>
       <span class="m">${closed ? `<span class="mut num">${esc(o.closedAt || "")}</span>` : spark(o.spark, (o.pnl || 0) >= 0)}</span>
       <span class="vt-pl"><b class="num ${cls(o.pnl)}">${o.pnl == null ? "—" : smoney(o.pnl, 2)}</b>${o.r == null ? "" : `<small class="num ${cls(o.r)}">${sR(o.r)}</small>`}</span>${chev}</button>
@@ -5847,7 +5861,24 @@ window.VT = (() => {
   const nyhm = iso => { try{ return new Date(iso).toLocaleTimeString("en-GB", {timeZone:"America/New_York", hour:"2-digit", minute:"2-digit"}); }catch(e){ return hm(iso); } };
   const closedObj = t => ({id:t.id, symbol:t.symbol, side:t.side, strategy:t.strategy, entry:t.entry, mark:t.exit_price,
     pnl:t.realized, r:t.r_multiple, closedAt:nyhm(t.closed), sub:strat(t.strategy) + (t.exit_reason ? " · " + String(t.exit_reason).replace(/_/g, " ") : "")});
-  return {row, head, cols, today, closedObj, av};
+  /* p: a position with bias_now, risk_usd, locked_usd, target_usd, initial_risk_usd (dashboard/posinfo.py) */
+  const REL = {with:"with", against:"against", neutral:"neutral to"};
+  const biasLine = p => { const b = p.bias_now; if(!b || !b.label) return "";
+    return `<span class="vt-bdot ${esc(b.rel)}" title="${esc(b.label)} bias, ${esc(REL[b.rel] || b.rel)} this trade"></span>${esc(b.label)}`; };
+  const facts = p => {
+    const b = p.bias_now || {}, L = p.side === "LONG", lbl = L ? "long" : "short";
+    const arrows = (b.tfs || []).map(t => `<i class="${t.dir > 0 ? "u" : t.dir < 0 ? "d" : "f"}">${t.tf}${t.dir > 0 ? "↑" : t.dir < 0 ? "↓" : "·"}</i>`).join("");
+    const biasCell = b.label ? `<b><span class="${esc(b.rel)}">${esc(b.state && b.state !== b.label ? b.state : b.label)}</span><span class="vt-tfs">${arrows}</span></b>
+        <em>${esc(REL[b.rel] || b.rel)} this ${lbl} · score ${b.score > 0 ? "+" : ""}${fmt(b.score, 2)}${b.at_entry ? " · at entry: " + esc(b.at_entry) : ""}</em>`
+      : `<b class="mut">—</b><em>${b.at_entry ? "at entry: " + esc(b.at_entry) : "no bias reading yet"}</em>`;
+    const stopCell = p.locked_usd > 0 ? `<small>If the stop is hit</small><b class="up num">+${money(p.locked_usd, 2)}</b><em>stop is in profit</em>`
+      : `<small>Risk to the stop</small><b class="down num">${p.risk_usd == null ? "—" : "−" + money(p.risk_usd, 2)}</b><em>${p.risk_usd == null ? "no stop" : "if the stop is hit"}</em>`;
+    const tgtCell = p.target_usd != null ? `<b class="up num">+${money(p.target_usd, 2)}</b><em>at ${fmt(p.target, p.symbol === "XAUUSD" ? 2 : 1)}</em>`
+      : `<b class="mut">No fixed target</b><em>exits by its own rule</em>`;
+    return `<div class="vt-facts"><div><small>Market bias now</small>${biasCell}</div><div>${stopCell}</div>
+      <div><small>Target</small>${tgtCell}</div><div><small>Risked at entry</small><b class="num">${p.initial_risk_usd == null ? "—" : money(p.initial_risk_usd, 2)}</b><em>${p.initial_risk_usd != null && p.risk_usd != null && p.target_usd != null && p.initial_risk_usd > 0 ? "target " + fmt(p.target_usd / p.initial_risk_usd, 1) + "× that" : "initial stop and size"}</em></div></div>`;
+  };
+  return {row, head, cols, today, closedObj, av, facts, biasLine};
 })();
 
 /* practice overview: the cards become a table when the Volt theme is on */
@@ -5861,10 +5892,14 @@ window.VT = (() => {
     try{ CLOSED = await (await fetch(q("api/trades?limit=60"), {credentials:"same-origin"})).json(); }catch(e){ CLOSED = CLOSED || []; }
     if(S) positions(S);
   }
+  const addFacts = s => $("#positions").querySelectorAll(".pc").forEach((c, i) => { const p = s.positions[i]; if(!p) return;
+    c.querySelectorAll(".prow .tag:not(.acc)").forEach(t => { if(t.textContent.trim() === "n/a") t.remove(); });
+    const m = c.querySelector(":scope > .meta") || c.querySelector(".prow");
+    if(m && !c.querySelector(".vt-facts")) m.insertAdjacentHTML("afterend", VT.facts(p)); });
   positions = function(s){
     const box = sec();
-    if(document.documentElement.dataset.skin !== "volt"){ if(box) box.classList.remove("vtable"); return _pos(s); }
-    _pos(s);                                         /* the cards, with their buttons wired, become the expanded rows */
+    if(document.documentElement.dataset.skin !== "volt"){ if(box) box.classList.remove("vtable"); _pos(s); return addFacts(s); }
+    _pos(s); addFacts(s);                            /* the cards, with their buttons wired, become the expanded rows */
     const el = $("#positions"), cards = [...el.querySelectorAll(".pc")], empty = el.querySelector(".pempty");
     if(box) box.classList.add("vtable");
     if(CL_BOOK !== BOOK || Date.now() - CL_AT > 60000) loadClosed();
@@ -5873,7 +5908,7 @@ window.VT = (() => {
     let body;
     if(TAB === "open"){
       body = s.positions.length ? VT.cols(false) + s.positions.map(p => VT.row({id:p.id, symbol:p.symbol, side:p.side, strategy:p.strategy,
-          entry:p.entry, mark:p.price, spark:p.spark, pnl:p.unrealized, r:p.r_now}, OPEN.has(p.id), false)).join("") : "";
+          entry:p.entry, mark:p.price, spark:p.spark, pnl:p.unrealized, r:p.r_now, biasHtml:VT.biasLine(p)}, OPEN.has(p.id), false)).join("") : "";
     } else {
       body = done == null ? `<div class="vt-empty">Loading…</div>` : done.length ? VT.cols(true) + done.map(t => VT.row(VT.closedObj(t), false, true)).join("")
         : `<div class="vt-empty">No trades closed since the 17:00 New York roll.</div>`;

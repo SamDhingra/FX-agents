@@ -27,7 +27,7 @@ from ..broker import OrderRejected
 from ..models import Bar, Position
 from ..market_calendar import window_block
 from .core import Agent
-from .trading import account_block, account_margin_cap, floor_step, half_spread, qty_rules
+from .trading import account_block, account_margin_cap, book_qty, floor_step, half_spread, qty_rules
 from ..timeutil import tfloor
 
 STRATEGY = "astra_h1_vol_trend"
@@ -148,11 +148,10 @@ class H1VolTrendTrader(Agent):
         if not equity or equity <= 0:
             return self._reject(rec, "equity unknown")
         step, min_u = qty_rules(ic)
-        qty = min(floor_step(equity * self.risk_pct / (dist * mult), step), float(ic["max_units"]))
-        if self.on_account:
-            qty = account_margin_cap(self.cfg, self.state, ic, E0, equity, qty, step)
+        qty, how = book_qty(self.cfg, self.state, getattr(self, "_risk_src", None), ic, sym, E0, equity, dist,
+                            self.risk_pct, step, self.on_account)
         if qty < min_u:
-            return self._reject(rec, f"{min_u:g} unit(s) exceed the {self.risk_pct:.2%} risk budget")
+            return self._reject(rec, f"{min_u:g} unit(s) exceed the size allowed ({how})")
         pos = Position(sym, side, STRATEGY, stop, stop, dist, 99.0, self.now(), jev_source="none",
                        reason=f"H1-VOL-TREND {'long' if side > 0 else 'short'}: 12-bar breakout, EMA32/128 trend, "
                               f"ER24 ≥ 0.30, normal ATR", bias_mode="n/a")

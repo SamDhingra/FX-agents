@@ -32,7 +32,7 @@ from ..bt import ind
 from ..models import Bar, Leg, Position
 from ..market_calendar import window_block
 from .core import Agent
-from .trading import account_block, account_margin_cap, floor_step, half_spread, qty_rules
+from .trading import account_block, account_margin_cap, book_qty, floor_step, half_spread, qty_rules
 
 STRATEGY = "c10_afternoon"
 P = {"move_atr": 1.0, "er_n": 12, "er_min": 0.40, "stop_atr": 1.25, "target_r": 2.0, "spread_frac": 0.10 / 1.3}
@@ -210,11 +210,10 @@ class C10Trader(Agent):
             return self._reject(rec, "equity unknown")
         mult = float(ic["multiplier"])
         step, min_u = qty_rules(ic)
-        qty = min(floor_step(equity * self.risk_pct / (dist * mult), step), float(ic["max_units"]))
-        if self.on_account:
-            qty = account_margin_cap(self.cfg, self.state, ic, e0, equity, qty, step)
+        qty, how = book_qty(self.cfg, self.state, getattr(self, "_risk_src", None), ic, sym, e0, equity, dist,
+                            self.risk_pct, step, self.on_account)
         if qty < min_u:
-            return self._reject(rec, f"{min_u:g} unit(s) exceed the {self.risk_pct:.2%} risk budget or the margin room")
+            return self._reject(rec, f"{min_u:g} unit(s) exceed the size allowed ({how})")
         word = "up" if side > 0 else "down"
         pos = Position(sym, side, STRATEGY, stop, stop, dist, 99.0, self.now(), jev_source="none", bias_mode="n/a",
                        reason=f"morning {word} held to 13:00: {st['close']:.1f} vs prior close {st['prev_close']:.1f}, "

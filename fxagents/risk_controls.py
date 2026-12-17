@@ -27,7 +27,10 @@ ITEMS: dict[str, tuple[str, str, str, str]] = {
 }
 BOOK_KEYS = ("gold_breakout", "h1_trend", "c10", "na_mom", "playbook")
 DEFAULT_CEILINGS = {"rules": 0.02, "playbook": 0.01, "daily_loss_limit_pct": 0.05, "max_drawdown_pct": 0.10,
-                    "max_margin_pct_per_position": 0.25, "max_margin_pct_total": 0.60}
+                    "max_margin_pct_per_position": 0.25, "max_margin_pct_total": 0.60, "lots": 0.05}
+# Dec 16 2026 (Sam): a fixed lot size per rule book on the account, instead of sizing by risk. 0 = by risk.
+# The trader still cuts a fixed lot to the book's risk ceiling and the margin budgets (agents/trading.book_qty).
+LOT_KEYS = ("gold_breakout", "h1_trend", "c10", "na_mom")
 
 
 def file(cfg) -> Path:
@@ -75,7 +78,69 @@ def load(cfg) -> dict:
             v = min(max(v, 0.0), ceiling(cfg, k))
             _put(cfg, k, v)
             applied[k] = v
+    for k, v in (_read(cfg).get("lots") or {}).items():
+        if k in LOT_KEYS:
+            try:
+                v = min(max(float(v), 0.0), ceilings(cfg)["lots"])
+            except (TypeError, ValueError):
+                continue
+            cfg.setdefault(ITEMS[k][1], {})["lots"] = v
+            applied[k + ":lots"] = v
     return applied
+
+
+def get_lots(cfg, key: str) -> float:
+    try:
+        return max(0.0, float((cfg.get(ITEMS[key][1]) or {}).get("lots") or 0))
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def check_lots(cfg, key: str, value) -> float:
+    """A lot size as a number (0 = size by risk), or ValueError with a plain reason."""
+    if key not in LOT_KEYS:
+        raise ValueError(f"no lot size for {key!r}")
+    try:
+        v = round(float(value), 4)
+    except (TypeError, ValueError):
+        raise ValueError("not a number") from None
+    if v < 0:
+        raise ValueError("can't be below 0 (0 = size by risk)")
+    top = ceilings(cfg)["lots"]
+    if v > top + 1e-12:
+        raise ValueError(f"above the lot ceiling {top:g} (set in the config file on the server)")
+    return v
+
+
+def lots_increase(cfg, key: str, value) -> bool:
+    """Any fixed lot that is new or larger needs the authenticator code; going back to risk sizing (0) or smaller
+    does not."""
+    try:
+        v = float(value)
+    except (TypeError, ValueError):
+        return False
+    old = get_lots(cfg, key)
+    return v > 0 and (old == 0 or v > old + 1e-12)
+
+
+def set_lots(cfg, key: str, value, by: str) -> dict:
+    v = check_lots(cfg, key, value)
+    old = get_lots(cfg, key)
+    cfg.setdefault(ITEMS[key][1], {})["lots"] = v
+    data = _read(cfg)
+    data.setdefault("lots", {})[key] = v
+    data.setdefault("history", []).append({"ts": time.time(), "key": key, "kind": "lots", "old": old, "new": v, "by": by})
+    data["history"] = data["history"][-200:]
+    _write(cfg, data)
+    return {"key": key, "old": old, "new": v}
+
+
+def _write(cfg, data: dict) -> None:
+    p = file(cfg)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    tmp = p.with_suffix(".tmp")
+    tmp.write_text(json.dumps(data, indent=1))
+    tmp.replace(p)
 
 
 def capital_frac(cfg) -> float:
@@ -94,6 +159,8 @@ def view(cfg, equity: float | None = None) -> dict:
             row["capital_frac"] = frac
             row["enabled"] = bool((cfg.get(sec) or {}).get("enabled", True)) if sec != "risk" else True
             row["risk_usd"] = round(eq * frac * v, 2) if eq else None
+            if k in LOT_KEYS:
+                row["lots"], row["lots_ceiling"] = get_lots(cfg, k), ceilings(cfg)["lots"]
         elif eq:
             row["usd"] = round(eq * v, 2)
         rows.append(row)
@@ -125,11 +192,7 @@ def set_value(cfg, key: str, value, by: str) -> dict:
     data.setdefault("values", {})[key] = v
     data.setdefault("history", []).append({"ts": time.time(), "key": key, "old": old, "new": v, "by": by})
     data["history"] = data["history"][-200:]
-    p = file(cfg)
-    p.parent.mkdir(parents=True, exist_ok=True)
-    tmp = p.with_suffix(".tmp")
-    tmp.write_text(json.dumps(data, indent=1))
-    tmp.replace(p)
+    _write(cfg, data)
     return {"key": key, "old": old, "new": v}
 
 
