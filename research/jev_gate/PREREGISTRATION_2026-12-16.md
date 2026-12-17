@@ -41,3 +41,37 @@ gate was missing: Jev only sees facts we give it, so it must beat a plain rule b
 The Jev filter may only **halve** a trade's size (never skip, never increase), and only on a new paper book with its
 own forward record of at least 60 trading days. The account is unchanged until that record also holds. If it fails,
 Jev stays advisory on this book and the question is closed.
+
+## Amendment, Dec 17 2026 (before any forward trade's result was read)
+
+Prompted by Gemini's review of this spec. Nothing in the forward record has been looked at; these changes only add
+controls and reports.
+
+1. **Second control: a frozen same-facts scorecard.** The bias rule is not the only fact Jev sees (it also gets the
+   range, the time, the position against yesterday's high/low and 40 15-minute candles), so beating it alone would not
+   show that Jev's judgment adds anything. `fxagents/jev_scorecard.py` builds price-only versions of those facts
+   (range height ÷ daily ATR20, hours since 07:00 GMT+3, 15-minute momentum over 8 candles ÷ ATR14, entry beyond
+   yesterday's high/low ÷ ATR, yesterday's close vs its 20-day average ÷ ATR; all signed to the trade, all from prices
+   before the fill) and fits ONE ridge regression on the gold breakout's own trades 2021-01-01 → 2026-12-17:
+   clipped R (−1.5 to 3), standardized features, alpha = number of trades, free intercept. It keeps a trade when its
+   predicted R is above 0. **Keep-rate check:** if that rule keeps less than 30% or more than 80% of the history in
+   either 2021–2023 or 2024–2026, the control is instead the single best fact: the feature and direction whose
+   median split keeps the trades with the highest mean R on the same history, threshold frozen at that median. The fit
+   runs once (`./fx.sh jevgate fit`) and its output is committed as `research/jev_gate/scorecard.json`. Weights,
+   threshold and choice are never changed after that. A forward trade with a missing feature counts as kept by it.
+   Forward features come from a 1-minute export covering the trades (`jev_fwd`), using the same code.
+2. **Gates, replacing gate 4 and adding gate 6:**
+   - 4. the Jev filter beats the plain rule AND the scorecard: per trade, d = R × (kept by Jev − kept by the
+     control); mean above 0 for each control;
+   - 6. both halves (split as in gate 5) positive on gate 4, for each control.
+3. **Information only, not gates:** rank correlation of Jev's number with R, and the Brier skill score of Jev's
+   number as a win forecast against the forward win rate. They separate "ranks trades but 0.5 is the wrong cut" from
+   "no signal". The 0.5 cut and the ≥ 30 kept / ≥ 30 skipped requirement are unchanged.
+4. **Not changed:** the question Jev is asked (the trade is held to 17:00 UTC or the 1% stop and Jev is told so;
+   R is scored either way), the 100-trade count, the data and the start date.
+5. **Power, stated plainly:** with 100 trades only a difference of about +0.4R per trade can clear gate 2. A fail
+   means "no large edge", not "no edge". A separate, separately registered historical run on ~1,000 past fills
+   (dates removed, the instrument unnamed, all levels as % or ATR from the overnight range) may inform the decision
+   but never replaces this one.
+6. **If it passes,** the follow-up halving book also records the spread paid at each half-close, so a wider spread at
+   the breakout shows in its record (gate 3's halving = 0.5 × skipping equivalence holds before that cost).

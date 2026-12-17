@@ -732,7 +732,12 @@ PY
              #   ./fx.sh lab run <id> [--days 365] · ./fx.sh lab list · ./fx.sh lab promote <id> · ./fx.sh lab reject <id>
              $DC exec -T fxagents nice -n 15 python -m fxagents.lab "${@:2}" ;;
   jevgate)   # Jev as a filter on the gold breakout — registered Dec 16 2026 (research/jev_gate); counts until 100 trades
-             $DC exec -T fxagents python -m fxagents.jev_gate </dev/null
+             # ./fx.sh jevgate fit → fits the same-facts scorecard ONCE on 2021–2026 history (Dec 17 amendment)
+             if [[ "${2:-}" == "fit" ]]; then
+               $DC exec -T fxagents nice -n 10 python -m fxagents.jev_scorecard fit </dev/null || exit $?
+             else
+               $DC exec -T fxagents python -m fxagents.jev_gate </dev/null
+             fi
              [[ -f "$HOME/.ssh/fx_results" ]] && ./fx.sh publish ;;
   jevcheck)  # does Jev's grade predict results? every book's journal → data/year_test/jev_check, published to GitHub
              $DC exec -T fxagents python -m fxagents.jev_check | head -60

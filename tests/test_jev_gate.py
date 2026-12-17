@@ -27,8 +27,14 @@ def test_only_pinned_model_live_answers_count():
 
 
 def test_a_filter_that_knows_passes_and_noise_does_not():
-    good = JG.judge(JG.qualifying(rows(150)))
-    assert good["pass"] and good["vs_rule"] > 0
+    t = JG.qualifying(rows(150))
+    t["sc"] = (t.aligned > 0).astype(float)                                   # a control with no skill
+    good = JG.judge(t)
+    assert good["pass"] and good["vs_rule"] > 0 and good["vs_scorecard"] > 0
+    assert good["diagnostics"]["spearman"] > 0.5 and good["diagnostics"]["brier_skill"] > -1
+    t["sc"] = (t.p >= 0.5).astype(float)                                      # a control as good as Jev → no pass
+    assert not JG.judge(t)["pass"]
+    assert not JG.judge(t.drop(columns="sc"))["pass"]                         # no scorecard → never passes
     t = JG.qualifying(rows(150, seed=2))
     t["R"] = np.random.default_rng(3).normal(0, 1, len(t))                    # Jev knows nothing
     assert not JG.judge(t)["pass"]
