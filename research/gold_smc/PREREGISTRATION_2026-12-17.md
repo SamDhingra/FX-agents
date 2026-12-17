@@ -104,3 +104,16 @@ Information only: the whole day (breakout closed early + reversal, in the breako
   seed a new, separately registered question with fresh data.
 - Three primaries are tested, so one passing by luck on seen is more likely than for a single idea; that is what the
   single vault run is for.
+
+## Outcome on seen (Dec 17 2026) — all three closed; the vault stays untouched
+
+Book: 1,443 days, +0.055R.
+- **H1 (skip near a fresh opposing 1h/4h zone): no.** 637 days skipped; they averaged +0.036R vs +0.070R kept, so
+  skipping them loses −0.016R per day (95% −0.042 to +0.005), no better than random skips (p 0.19). Adding 15m zones
+  is clearly worse (−0.029, −0.061 to −0.002).
+- **H2 (exit on a rejection from an opposing 1h/4h zone): no.** Changes 1,322 days and costs −0.056R per day
+  (−0.092 to −0.024), worse in both halves; with 15m zones −0.064; the liquidity-sweep exit −0.022.
+- **H3 (stop and reverse after liquidity / a zone): no.** 1,225 reversals, 27% win, −0.176R each (−0.269 to −0.096),
+  worse than the plain reversal (−0.143); the whole day −0.112R vs the book.
+- "Already swept the other side before the fill" never happens by construction: price leaving the range on the
+  other side first would have filled the other breakout.
