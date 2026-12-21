@@ -401,3 +401,32 @@ def test_playbook_regime_book_drops_scalps_in_a_trend(tmp_path):
     assert len(reqs) == 1 and reqs[0]["signal"].strategy.startswith("ict_ote")      # the scalp cell was skipped
     why = [s["why"] for s in ctx.journal.signals(10) if s["strategy"].startswith("smc_bos_retest")]
     assert why and why[0].startswith("regime trend")
+
+
+def test_cell_rules_hours_and_strict_bias(tmp_path):
+    """Dec 21 2026 (Sam): gold smc_mss 5m on live only in the London / New York hours and only bias-aligned."""
+    from fxagents.agents.playbook_trader import cell_rule, in_windows
+    win = [["02:00", "05:00"], ["08:30", "11:30"], ["13:30", "15:30"]]
+    rules = {"XAUUSD": {"smc_mss:5min": {"windows": win, "strict_bias": True}}}
+    assert cell_rule({"playbook": {"cell_rules": rules}}, "smc_mss", "XAUUSD", "5min")["strict_bias"]
+    assert cell_rule({"playbook": {"cell_rules": rules}}, "smc_mss", "XAUUSD", "3min") == {}
+    assert cell_rule({"playbook": {"cell_rules": rules}}, "smc_mss", "NDQ", "5min") == {}
+    assert in_windows(pd.Timestamp("2026-09-30 09:40", tz=TZ), win)                # NY AM
+    assert not in_windows(pd.Timestamp("2026-09-30 12:10", tz=TZ), win)            # lunch
+    assert not in_windows(pd.Timestamp("2026-09-30 21:00", tz=TZ), win)            # Asia
+    assert in_windows(pd.Timestamp("2026-09-30 07:00", tz="UTC"), win)             # 03:00 NY
+
+    ctx = make_ctx(tmp_path, [cell("XAUUSD", "smc_mss")])
+    ctx.cfg["playbook"] = {**(ctx.cfg.get("playbook") or {}), "cell_rules": rules}
+    t = PlaybookTrader(ctx); t.start()
+    reqs = []
+    ctx.bus.subscribe("entry_request", lambda r: reqs.append(r))
+    fire(ctx, t, "XAUUSD")                                                          # 09:40, aligned → goes to Risk
+    assert len(reqs) == 1
+    reqs.clear()
+    asyncio.run(t.on_signal_bar({"symbol": "XAUUSD", "tf": "5min", "ts": NOW.replace(hour=12, minute=10)}))
+    assert not reqs and "outside this setup's hours" in ctx.journal.signals(1)[0]["why"]
+    # counter-bias with the 1H agreeing would pass the general reversal exception; strict_bias refuses it
+    ctx.state.bias["XAUUSD"].update(score=-0.6, h1=1, label="BEARISH")
+    reqs.clear(); fire(ctx, t, "XAUUSD", side=1)
+    assert not reqs and "bias-aligned only" in ctx.journal.signals(1)[0]["why"]
