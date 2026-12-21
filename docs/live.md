@@ -8,7 +8,7 @@ folder and address. The practice bot and its dashboard stay exactly as they are.
 | | Practice (`~/fx-agents`, branch `main`) | Live (`~/fx-live`, branch `live`) |
 |---|---|---|
 | Account | OANDA practice | OANDA **live** |
-| Real orders | — | **Gold + NDQ** (Dec 14 2026): gold breakout, gold H1 trend, C10 and (Dec 16) Gemini's S1 NDQ noise-band momentum on the whole account; six playbook strategies (NDQ trend_breakout, smc_mss, zone_confluence; gold smc_mss 5m, smc_bos_retest 15m, dtfx_close_fib 3m), bias-aligned, all hours, on half the account. US30/US2000 never traded, not shown |
+| Real orders | — | **Gold + NDQ** (Dec 14 2026): gold breakout, gold H1 trend, C10 and (Dec 16) Gemini's S1 NDQ noise-band momentum on the whole account; five playbook strategies (NDQ trend_breakout, zone_confluence; gold smc_mss 5m, smc_bos_retest 15m, dtfx_close_fib 3m), bias-aligned, on half the account; all hours except gold smc_mss 5m (Dec 21 2026: London 02:00–05:00 and NY 08:30–11:30 / 13:30–15:30 only, no reversal exception). NDQ smc_mss dropped Dec 21 2026 (too few trades). US30/US2000 never traded, not shown |
 | Paper books | all of them | Playbook all hours (every cell, for comparison) |
 | Playbook (paper book) | re-selected automatically | **frozen**: changes only with `./fx.sh live promote-playbook` |
 | Risk | 0.5% per trade, 3 open | set per book on the **Risk** page (start 3% rule books / 1% playbook), inside `live_app.ceilings` (20% / 5%); 5 open, 3 per symbol; −10% day and −35% drawdown halt (both on the Risk page) |
