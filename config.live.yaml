@@ -7,7 +7,7 @@
 #    • three rule books on the whole account: gold overnight breakout, gold H1 trend, C10 (NDQ);
 #    • five playbook strategies, bias-aligned, sized on HALF the account (risk.main_capital_frac 0.5):
 #        NDQ    trend_breakout, zone_confluence (any timeframe in the playbook; smc_mss dropped Dec 21 2026)
-#        gold   smc_mss 5m (London / NY hours only, strictly bias-aligned), smc_bos_retest 15m, dtfx_close_fib 3m
+#        gold   smc_mss 5m (London + New York sessions only, 02:00–15:50 NY), smc_bos_retest 15m, dtfx_close_fib 3m
 #  US30 and US2000 are not traded and not shown. Risk per book is set on the dashboard (Risk), inside the ceilings
 #  below; the dashboard can never go above them. The account starts on HOLD (data_live/HOLD) until released with an
 #  authenticator code.
@@ -53,16 +53,16 @@ playbook:
     XAUUSD: ["smc_mss:5min", "smc_bos_retest:15min", "dtfx_close_fib:3min"]
   cell_rules:                   # extra limits for one setup on one instrument (pinned or weekly-selected), account only
     XAUUSD:
-      "smc_mss:5min":           # Dec 21 2026 (Sam): London and New York sessions only, bias-aligned only
-        windows: [["02:00", "05:00"], ["08:30", "11:30"], ["13:30", "15:30"]]   # NY time: London killzone, NY AM, NY PM
-        strict_bias: true       # no counter-bias "reversal exception" for this setup
+      "smc_mss:5min":           # Dec 21 2026 (Sam): the full London and New York sessions only
+        windows: [["02:00", "15:50"]]   # NY time: from the London killzone through the NY session to the 15:50 cutoff
+        strict_bias: false      # the general bias rule, including its reversal exception
   instruments:
     NDQ: {max_positions: 3}
     XAUUSD: {max_positions: 3}
   pinned:                       # always traded on live, whatever the weekly research selects (default settings, standard exits).
                                 # Dec 14 2026: these two were not in the promoted playbook, so they never traded.
     - {setup: dtfx_close_fib, sym: XAUUSD, tf: 3min}
-    - {setup: smc_mss, sym: XAUUSD, tf: 5min}          # Dec 21 2026: replaces NDQ smc_mss (London / NY hours, bias-aligned: cell_rules)
+    - {setup: smc_mss, sym: XAUUSD, tf: 5min}          # Dec 21 2026: replaces NDQ smc_mss (London + NY sessions: cell_rules)
 
 risk:
   risk_per_trade_pct: 0.01      # playbook strategies: 1% of their half of the account (starting value; Risk page)
