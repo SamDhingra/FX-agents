@@ -189,6 +189,30 @@ def cell_allowed(cfg, setup: str, sym: str, tf: str, shadow: bool = False) -> bo
     return False
 
 
+def cell_rule(cfg, setup: str, sym: str, tf: str) -> dict:
+    """playbook.cell_rules (Dec 21 2026): extra limits for one setup on one instrument, any variant, pinned or
+    weekly-selected — {XAUUSD: {"smc_mss:5min": {windows: [["02:00","05:00"], …], strict_bias: true}}}.
+    windows: entries only when the bar closes inside one (NY time). strict_bias: aligned only, no reversal exception."""
+    rules = ((cfg.get("playbook") or {}).get("cell_rules") or {}).get(sym) or {}
+    for key, rule in rules.items():
+        name, _, want_tf = str(key).partition(":")
+        if name == setup and (not want_tf or _tf_key(want_tf) == _tf_key(tf)):
+            return rule or {}
+    return {}
+
+
+def in_windows(ts: pd.Timestamp, windows, tz: str = "America/New_York") -> bool:
+    t = pd.Timestamp(ts)
+    t = (t if t.tzinfo else t.tz_localize("UTC")).tz_convert(tz)
+    m = t.hour * 60 + t.minute
+    for a, b in windows:
+        ha, ma = (int(x) for x in str(a).split(":"))
+        hb, mb = (int(x) for x in str(b).split(":"))
+        if ha * 60 + ma <= m <= hb * 60 + mb:
+            return True
+    return False
+
+
 class PlaybookTrader(TraderAgent):
     name = "trader"
 
@@ -269,6 +293,14 @@ class PlaybookTrader(TraderAgent):
                 rec = {"ts": sig.ts.isoformat(), "symbol": sym, "strategy": cell.id,
                        "side": "LONG" if sig.side > 0 else "SHORT", "entry": sig.entry, "stop": sig.stop}
                 why = self.bias_precheck(sig)
+                rule = {} if getattr(self.ctx, "is_shadow", False) else cell_rule(self.cfg, cell.d.get("setup", ""), sym, tf)
+                if not why and rule.get("windows") and not in_windows(ev["ts"], rule["windows"], self.cfg.get("timezone", "America/New_York")):
+                    why = "outside this setup's hours (" + ", ".join(f"{a}–{b}" for a, b in rule["windows"]) + " NY)"
+                if not why and rule.get("strict_bias"):
+                    from ..bias import rule_check
+                    b = self.state.bias_for(sym) or {}
+                    if rule_check(sig.side, float(b.get("score", 0.0)), self.cfg["bias"]["min_align"]) != "aligned":
+                        why = "bias-aligned only for this setup (no reversal exception)"
                 if why:
                     self.ctx.journal.add_signal(rec | {"action": "filtered", "why": why})
                     continue
