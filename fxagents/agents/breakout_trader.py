@@ -191,7 +191,7 @@ class BreakoutTrader(Agent):
                        reason=f"Breakout {'above' if side > 0 else 'below'} the 00–07 GMT+3 range "
                               f"{rl:.2f}–{rh:.2f}; stop {self.sl_pct:g}%, flat 20:00 GMT+3",
                        bias_mode="n/a")
-        pos.meta.update(external_mgmt=True, no_pyramid=True, max_hold=10 ** 6, range_high=round(rh, 4),
+        pos.meta.update(sizing=how, external_mgmt=True, no_pyramid=True, max_hold=10 ** 6, range_high=round(rh, 4),
                         range_low=round(rl, 4), trigger=round(rh if side > 0 else rl, 4))
         try:
             px = await self.ctx.broker.open(pos, qty, fill - side * hs)     # the broker adds the half-spread back
@@ -212,7 +212,7 @@ class BreakoutTrader(Agent):
                 jev=(g or {}).get("prob"), jev_source=(g or {}).get("source"), jev_model=(g or {}).get("model"),
                 htf_aligned=int((1 if sc > 0 else -1 if sc < 0 else 0) * side))      # for research/jev_gate (Dec 16 2026)
         self.state.positions[pos.id] = pos
-        self.ctx.journal.add_signal(rec | {"action": "taken", "why": f"qty {qty}, jev follow {(g or {}).get('prob')}"})
+        self.ctx.journal.add_signal(rec | {"action": "taken", "why": f"qty {qty} ({how}), jev follow {(g or {}).get('prob')}"})
         await self.bus.publish("position_opened", pos)
 
     async def jev_follow(self, sym, side, entry, stop, rh, rl) -> dict | None:

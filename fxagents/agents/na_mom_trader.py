@@ -288,7 +288,7 @@ class NaMomTrader(Agent):
         pos = Position(sym, side, STRATEGY, stop, stop, risk, 99.0, self.now(), jev_source="none", bias_mode="n/a",
                        reason=f"{cp // 60}:{cp % 60:02d} close {close:.1f} {word} noise band {band:.1f} "
                               f"(σ {c['sig'][cp]:.2%}); stop {dist:.1f}; out on a half-hour back inside, or 15:58")
-        pos.meta.update(external_mgmt=True, no_pyramid=True, max_hold=10 ** 6, checkpoint=cp,
+        pos.meta.update(sizing=how, external_mgmt=True, no_pyramid=True, max_hold=10 ** 6, checkpoint=cp,
                         band=round(band, 2), sigma=round(c["sig"][cp], 5))
         try:
             px = await self.ctx.broker.open(pos, qty, mid)
@@ -299,7 +299,7 @@ class NaMomTrader(Agent):
         pos.log(self.now(), "entry", price=px, qty=qty, stop=round(stop, 2),
                 risk_ccy=round(qty * pos.risk_per_unit * mult, 2))
         self.state.positions[pos.id] = pos
-        self.ctx.journal.add_signal(rec | {"action": "taken", "why": f"qty {qty}"})
+        self.ctx.journal.add_signal(rec | {"action": "taken", "why": f"qty {qty} ({how})"})
         await self.bus.publish("position_opened", pos)
 
     async def close(self, pos: Position, price: float, reason: str):

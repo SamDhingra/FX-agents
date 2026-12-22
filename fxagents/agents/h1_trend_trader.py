@@ -155,7 +155,7 @@ class H1VolTrendTrader(Agent):
         pos = Position(sym, side, STRATEGY, stop, stop, dist, 99.0, self.now(), jev_source="none",
                        reason=f"H1-VOL-TREND {'long' if side > 0 else 'short'}: 12-bar breakout, EMA32/128 trend, "
                               f"ER24 ≥ 0.30, normal ATR", bias_mode="n/a")
-        pos.meta.update(external_mgmt=True, no_pyramid=True, max_hold=10 ** 6)
+        pos.meta.update(sizing=how, external_mgmt=True, no_pyramid=True, max_hold=10 ** 6)
         try:
             px = await self.ctx.broker.open(pos, qty, mid)
         except OrderRejected as e:
@@ -164,7 +164,7 @@ class H1VolTrendTrader(Agent):
         pos.last_price = px
         pos.log(self.now(), "entry", price=px, qty=qty, stop=stop, risk_ccy=round(qty * pos.risk_per_unit * mult, 2))
         self.state.positions[pos.id] = pos
-        self.ctx.journal.add_signal(rec | {"action": "taken", "why": f"qty {qty}, risk ${qty * pos.risk_per_unit * mult:,.0f}"})
+        self.ctx.journal.add_signal(rec | {"action": "taken", "why": f"qty {qty} ({how}), risk ${qty * pos.risk_per_unit * mult:,.0f}"})
         await self.bus.publish("position_opened", pos)
 
     def _reject(self, rec: dict, why: str):

@@ -50,3 +50,17 @@ def fixed_target(p) -> float | None:
     if p.rr and p.rr < 50 and p.risk_per_unit:
         return p.entry + p.side * p.risk_per_unit * p.rr
     return None
+
+
+def pips(cfg, p, target: float | None) -> dict:
+    """Pips (gold, forex) or points (indices) for the detail view: open profit from the average entry, how far the
+    price is from the stop and the target now, and the stop distance at entry."""
+    from ..units import pip_size
+    k, px = pip_size(cfg, p.symbol), p.last_price
+    r = lambda v: round(float(v) / k, 1)                                          # noqa: E731
+    avg = float(p.avg_entry or p.entry)
+    return {"pip_word": "pts" if p.symbol in ("NDQ", "US30", "US2000", "SPX") else "pips",
+            "pips_now": r((px - avg) * p.side) if px else None,
+            "pips_to_stop": r((px - p.stop) * p.side) if px and p.stop else None,
+            "pips_to_target": r((target - px) * p.side) if px and target is not None else None,
+            "pips_risk": r(abs(p.entry - p.initial_stop)) if p.initial_stop else None}

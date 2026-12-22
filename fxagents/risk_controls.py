@@ -30,7 +30,22 @@ DEFAULT_CEILINGS = {"rules": 0.02, "playbook": 0.01, "daily_loss_limit_pct": 0.0
                     "max_margin_pct_per_position": 0.25, "max_margin_pct_total": 0.60, "lots": 0.05}
 # Dec 16 2026 (Sam): a fixed lot size per rule book on the account, instead of sizing by risk. 0 = by risk.
 # The trader still cuts a fixed lot to the book's risk ceiling and the margin budgets (agents/trading.book_qty).
-LOT_KEYS = ("gold_breakout", "h1_trend", "c10", "na_mom")
+# Dec 21 2026 (Sam): the playbook's GOLD trades too (its NDQ trades stay sized by risk).
+LOT_KEYS = ("gold_breakout", "h1_trend", "c10", "na_mom", "playbook")
+
+
+def _lot_at(cfg, key: str) -> tuple[str, str, str]:
+    """(config section, field, instrument) of a book's fixed lot."""
+    if key == "playbook":
+        return "risk", "playbook_gold_lots", "XAUUSD"
+    sec = ITEMS[key][1]
+    default = "XAUUSD" if key in ("gold_breakout", "h1_trend") else "NDQ"
+    return sec, "lots", ((cfg.get(sec) or {}).get("symbols") or [default])[0]
+
+
+def _put_lots(cfg, key: str, v: float) -> None:
+    sec, fld, _ = _lot_at(cfg, key)
+    cfg.setdefault(sec, {})[fld] = v
 
 
 def file(cfg) -> Path:
@@ -84,14 +99,15 @@ def load(cfg) -> dict:
                 v = min(max(float(v), 0.0), ceilings(cfg)["lots"])
             except (TypeError, ValueError):
                 continue
-            cfg.setdefault(ITEMS[k][1], {})["lots"] = v
+            _put_lots(cfg, k, v)
             applied[k + ":lots"] = v
     return applied
 
 
 def get_lots(cfg, key: str) -> float:
     try:
-        return max(0.0, float((cfg.get(ITEMS[key][1]) or {}).get("lots") or 0))
+        sec, fld, _ = _lot_at(cfg, key)
+        return max(0.0, float((cfg.get(sec) or {}).get(fld) or 0))
     except (TypeError, ValueError):
         return 0.0
 
@@ -109,7 +125,25 @@ def check_lots(cfg, key: str, value) -> float:
     top = ceilings(cfg)["lots"]
     if v > top + 1e-12:
         raise ValueError(f"above the lot ceiling {top:g} (set in the config file on the server)")
+    sym = _lot_at(cfg, key)[2]
+    if v > 0 and "margin_rate" in (cfg["instruments"].get(sym) or {}):   # the broker's real unit steps are known:
+        # a size it can't fill would block every trade of the book
+        least, step = lot_steps(cfg, sym)
+        if v < least - 1e-9:
+            raise ValueError(f"{sym} trades in steps of {step:g} lot here; the smallest is {least:g}")
+        if abs(v / step - round(v / step)) > 1e-6:
+            raise ValueError(f"{sym} trades in steps of {step:g} lot here")
     return v
+
+
+def lot_steps(cfg, sym: str) -> tuple[float, float]:
+    """(smallest, step) lot size the broker fills on this instrument."""
+    from .agents.trading import qty_rules
+    from .units import lot_units
+    ic = cfg["instruments"].get(sym) or {}
+    step, least = qty_rules(ic)
+    k = float(ic.get("multiplier", 1) or 1) / lot_units(cfg, sym)
+    return round(least * k, 6), round(step * k, 6)
 
 
 def lots_increase(cfg, key: str, value) -> bool:
@@ -126,7 +160,7 @@ def lots_increase(cfg, key: str, value) -> bool:
 def set_lots(cfg, key: str, value, by: str) -> dict:
     v = check_lots(cfg, key, value)
     old = get_lots(cfg, key)
-    cfg.setdefault(ITEMS[key][1], {})["lots"] = v
+    _put_lots(cfg, key, v)
     data = _read(cfg)
     data.setdefault("lots", {})[key] = v
     data.setdefault("history", []).append({"ts": time.time(), "key": key, "kind": "lots", "old": old, "new": v, "by": by})
@@ -161,6 +195,7 @@ def view(cfg, equity: float | None = None) -> dict:
             row["risk_usd"] = round(eq * frac * v, 2) if eq else None
             if k in LOT_KEYS:
                 row["lots"], row["lots_ceiling"] = get_lots(cfg, k), ceilings(cfg)["lots"]
+                row["lots_symbol"] = _lot_at(cfg, k)[2]
         elif eq:
             row["usd"] = round(eq * v, 2)
         rows.append(row)

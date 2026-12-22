@@ -513,11 +513,26 @@ class RiskAgent(Agent):
         bound = bool(getattr(self.ctx.broker, "price_bound", False))
         slip = float(r.get("max_entry_slippage_frac_of_risk", 0.1)) * dist if bound else 0.0
         qty = min(floor_step(risk_ccy / ((dist + slip) * mult), step), float(ic["max_units"]))
+        lots = 0.0 if getattr(self.ctx, "is_shadow", False) else playbook_lots(self.cfg, sig.symbol)
+        how = f"{r['risk_per_trade_pct'] * risk_mult:.2%} risk"
+        if lots > 0:
+            # a fixed lot is exactly that lot: no news / bias / probation size cuts. It is still held to the playbook's
+            # risk ceiling (config file) and the total margin budget.
+            from .. import risk_controls
+            from ..units import lot_units
+            cap = risk_controls.ceilings(self.cfg)["playbook"]
+            risk_ccy = equity * float(r.get("main_capital_frac", 1.0) or 1.0) * cap
+            want = min(floor_step(lots * lot_units(self.cfg, sig.symbol) / mult, step), float(ic["max_units"]))
+            qty, how, risk_mult = min(want, floor_step(risk_ccy / ((dist + slip) * mult), step)), f"fixed {lots:g} lot", 1.0
+            if qty < want:
+                how += f" cut to the {cap:.0%} risk ceiling"
         mpu = margin_per_unit(ic, price)
         if mpu:   # margin-funded brokers (OANDA CFDs): never size past what the account can fund
-            room = min(r.get("max_margin_pct_per_position", 0.25) * equity,
-                       r.get("max_margin_pct_total", 0.60) * equity - margin_in_use(self.cfg, self.state))
+            room = r.get("max_margin_pct_total", 0.60) * equity - margin_in_use(self.cfg, self.state)
+            if not lots:
+                room = min(room, r.get("max_margin_pct_per_position", 0.25) * equity)
             if floor_step(room / mpu, step) < qty:
+                how += f", cut to the margin room ({margin_note(self.cfg, self.state, ic, price, equity, qty)})"
                 qty = max(0.0, floor_step(room / mpu, step))
                 if qty < min_u:
                     return self._reject(rec, f"margin: {min_u:g} unit(s) need ${min_u*mpu:,.0f}, only ${max(room,0):,.0f} of margin budget left")
@@ -528,6 +543,7 @@ class RiskAgent(Agent):
                        jev_quality=req["grade"]["quality"], jev_confidence=req["grade"]["confidence"],
                        jev_source=req["grade"]["source"], reason=sig.reason,
                        bias_mode=gate["mode"], risk_mult=round(risk_mult, 3))
+        pos.meta["sizing"] = how
         pos.meta["m15_live"] = self.m15_tag(sig)                         # shadow tag, never used to decide (Oct 26 2026)
         w = self.m15_wait_tag(sig)                                      # shadow tag, never used to decide (Nov 2 2026)
         if w is not None:
@@ -585,7 +601,7 @@ class RiskAgent(Agent):
                 bias=gate["mode"], bias_score=gate.get("score"), risk_mult=round(risk_mult, 3),
                 cost_r=round(cost_r, 3), over_cost_cap=over_cap, m15_live=pos.meta.get("m15_live"), rr=pos.rr)
         self.state.positions[pos.id] = pos
-        self.ctx.journal.add_signal(rec | {"action": "taken", "why": f"qty {qty}, risk ${qty*pos.risk_per_unit*mult:,.0f}, "
+        self.ctx.journal.add_signal(rec | {"action": "taken", "why": f"qty {qty} ({how}), risk ${qty*pos.risk_per_unit*mult:,.0f}, "
                                            f"cost {cost_r:.2f}R" + (f" (over the {cap:.2f}R cap — log only)" if over_cap else "")})
         self.dynamic_review(sig, pos, px, spread, cost_r)
         await self.bus.publish("position_opened", pos)
@@ -1104,14 +1120,17 @@ def account_block(cfg, state, sym: str, side: int) -> str:
     return ""
 
 
-def account_margin_cap(cfg, state, ic: dict, price: float, equity: float, qty: float, step: float) -> float:
-    """Cut a frozen rule's account order to the per-position and total margin budgets."""
+def account_margin_cap(cfg, state, ic: dict, price: float, equity: float, qty: float, step: float,
+                       fixed: bool = False) -> float:
+    """Cut a frozen rule's account order to the per-position and total margin budgets. A lot size the owner fixed
+    (`fixed`) is his own per-position choice, so only the total budget cuts it (Dec 21 2026)."""
     r = cfg["risk"]
     mpu = margin_per_unit(ic, price)
     if not mpu:
         return qty
-    room = min(r.get("max_margin_pct_per_position", 0.25) * equity,
-               r.get("max_margin_pct_total", 0.60) * equity - margin_in_use(cfg, state))
+    room = r.get("max_margin_pct_total", 0.60) * equity - margin_in_use(cfg, state)
+    if not fixed:
+        room = min(room, r.get("max_margin_pct_per_position", 0.25) * equity)
     return min(qty, max(0.0, floor_step(room / mpu, step)))
 
 
@@ -1215,6 +1234,17 @@ def book_lots(src: dict | None) -> float:
         return 0.0
 
 
+def margin_note(cfg, state, ic: dict, price: float, equity: float, qty: float) -> str:
+    """What the wanted size needs in margin and what the total budget has left, in plain words (USD)."""
+    room = cfg["risk"].get("max_margin_pct_total", 0.60) * equity - margin_in_use(cfg, state)
+    return f"{qty:g} units need ${qty * margin_per_unit(ic, price):,.0f}, ${max(0.0, room):,.0f} free"
+
+
+def playbook_lots(cfg, sym: str) -> float:
+    """The owner's fixed lot size for playbook trades (Dec 21 2026): gold only, `risk.playbook_gold_lots`; 0 = by risk."""
+    return book_lots({"lots": (cfg.get("risk") or {}).get("playbook_gold_lots")}) if sym == "XAUUSD" else 0.0
+
+
 def book_qty(cfg, state, src: dict | None, ic: dict, sym: str, price: float, equity: float, dist: float,
              risk_pct: float, step: float, on_account: bool) -> tuple[float, str]:
     """Order size for a rule book (Dec 16 2026, Sam: fixed lots on the live account).
@@ -1238,7 +1268,8 @@ def book_qty(cfg, state, src: dict | None, ic: dict, sym: str, price: float, equ
         qty, how = floor_step(equity * risk_pct / (dist * mult), step), f"{risk_pct:.2%} risk"
     qty = min(qty, float(ic.get("max_units", qty) or qty))
     if on_account and qty > 0:
-        cut = account_margin_cap(cfg, state, ic, price, equity, qty, step)
+        cut = account_margin_cap(cfg, state, ic, price, equity, qty, step, fixed=lots > 0)
         if cut < qty:
-            qty, how = cut, how + ", cut to the margin room"
+            how += f", cut to the margin room ({margin_note(cfg, state, ic, price, equity, qty)})"
+            qty = cut
     return qty, how

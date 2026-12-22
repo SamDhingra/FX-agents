@@ -5778,9 +5778,9 @@ window.voltGauge = function(frac, opts = {}){
 .vt-tab .n{font-size:11.5px;font-weight:700;min-width:22px;padding:2px 7px;border-radius:7px;background:var(--card-2);color:var(--muted);text-align:center}
 .vt-tab.on .n{background:var(--accent-soft);color:var(--accent)}
 .vt-head .sp{flex:1}
-.vt-cols,.vt-main{display:grid;grid-template-columns:minmax(0,1.7fr) .9fr 1fr 1fr 1.1fr 1fr 22px;align-items:center;gap:12px}
+.vt-cols,.vt-main{display:grid;grid-template-columns:minmax(0,1.8fr) auto .9fr .9fr .9fr 1.25fr 22px;align-items:center;gap:12px}
 .vt-cols{font-size:12.5px;color:var(--muted);padding:11px 14px;background:var(--card-2);margin:0 -16px;padding-left:30px;padding-right:30px}
-.vt-cols .r,.vt-main .r{text-align:right}
+.vt-cols .r,.vt-main .r{text-align:right}.vt-cols>span:nth-child(2),.vt-side{min-width:70px;box-sizing:border-box}
 .vt-row{border-bottom:1px solid var(--line);margin:0 -16px}
 .vt-row:last-child{border-bottom:0}
 .vt-main{width:100%;border:0;background:none;color:inherit;font:inherit;text-align:left;padding:14px 30px;cursor:pointer;min-height:64px}
@@ -5796,7 +5796,7 @@ window.voltGauge = function(frac, opts = {}){
 .vt-side.L{background:var(--up-soft);color:var(--up)}.vt-side.S{background:var(--down-soft);color:var(--down)}
 .vt-main .num{font-size:14.5px}
 .vt-spark{width:100%;max-width:110px;height:30px;display:block}
-.vt-pl{display:grid;justify-items:end;gap:1px}.vt-pl b{font-size:15px;font-weight:700}.vt-pl small{font-size:12px}
+.vt-pl{display:grid;justify-items:end;gap:1px}.vt-pl b{font-size:15px;font-weight:700}.vt-pl small{font-size:12px!important;white-space:nowrap}
 .vt-chev{width:18px;height:18px;color:var(--muted);transition:transform .2s}
 .vt-row.open .vt-chev{transform:rotate(90deg)}
 .vt-x{padding:0 22px 16px}
@@ -5816,6 +5816,8 @@ window.voltGauge = function(frac, opts = {}){
 .vt-bi{font-size:11.5px;font-weight:550;color:var(--muted);margin-left:8px;letter-spacing:0}
 .vt-bdot{display:inline-block;width:7px;height:7px;border-radius:50%;margin:0 5px 1px 0;vertical-align:middle;background:var(--muted)}
 .vt-bdot.with{background:var(--up)}.vt-bdot.against{background:var(--down)}.vt-bdot.neutral{background:var(--warn)}
+.vt-facts.six{grid-template-columns:1.6fr 1fr 1fr 1fr .8fr}
+@media (max-width:900px){.vt-facts.six{grid-template-columns:1fr 1fr}.vt-facts.six>div:first-child{grid-column:span 2}}
 @media (max-width:760px){.vt-facts{grid-template-columns:1fr 1fr}.vt-facts>div:first-child{grid-column:span 2}}
 @media (max-width:760px){
   .vt-cols,.vt-main{grid-template-columns:minmax(0,1.5fr) auto auto 18px}
@@ -5846,8 +5848,8 @@ window.VT = (() => {
       <span class="vt-inst">${av(o.symbol)}<span style="min-width:0"><b>${esc(o.label || o.symbol)}${o.biasHtml ? `<span class="vt-bi">${o.biasHtml}</span>` : ""}</b><small>${esc(o.sub || strat(o.strategy))}</small></span></span>
       ${side(o.side)}<span class="num m">${px(o.symbol, o.entry)}</span><span class="num m">${px(o.symbol, o.mark)}</span>
       <span class="m">${closed ? `<span class="mut num">${esc(o.closedAt || "")}</span>` : spark(o.spark, (o.pnl || 0) >= 0)}</span>
-      <span class="vt-pl"><b class="num ${cls(o.pnl)}">${o.pnl == null ? "—" : smoney(o.pnl, 2)}</b>${o.r == null ? "" : `<small class="num ${cls(o.r)}">${sR(o.r)}</small>`}</span>${chev}</button>
-    ${closed ? "" : `<div class="vt-x"${open ? "" : " hidden"}></div>`}</div>`;
+      <span class="vt-pl"><b class="num ${cls(o.pnl)}">${o.pnl == null ? "—" : smoney(o.pnl, 2)}</b>${o.pips || o.r != null ? `<small class="num ${cls(o.r)}">${o.pips ? esc(o.pips) : ""}${o.pips && o.r != null ? `<span class="rr"> · ${sR(o.r)}</span>` : o.r != null ? sR(o.r) : ""}</small>` : ""}</span>${chev}</button>
+    ${closed ? "" : `<div class="vt-x"${open ? "" : " hidden"}>${o.body || ""}</div>`}</div>`;
   const head = (tab, nOpen, nClosed, extra) => `<div class="vt-head" role="tablist">
       <button class="vt-tab${tab === "open" ? " on" : ""}" role="tab" aria-selected="${tab === "open"}" data-vtab="open"><span>Open<span class="lg"> positions</span></span><span class="n">${nOpen}</span></button>
       <button class="vt-tab${tab === "closed" ? " on" : ""}" role="tab" aria-selected="${tab === "closed"}" data-vtab="closed"><span>Closed<span class="lg"> today</span></span><span class="n">${nClosed == null ? "…" : nClosed}</span></button>
@@ -5865,20 +5867,23 @@ window.VT = (() => {
   const REL = {with:"with", against:"against", neutral:"neutral to"};
   const biasLine = p => { const b = p.bias_now; if(!b || !b.label) return "";
     return `<span class="vt-bdot ${esc(b.rel)}" title="${esc(b.label)} bias, ${esc(REL[b.rel] || b.rel)} this trade"></span>${esc(b.label)}`; };
+  const pips = p => p.pips_now == null ? "" : `${p.pips_now > 0 ? "+" : p.pips_now < 0 ? "−" : ""}${fmt(Math.abs(p.pips_now), 1)} ${p.pip_word || "pips"}`;
   const facts = p => {
+    const w = p.pip_word || "pips", away = (v, t) => v == null ? "" : ` · ${fmt(Math.abs(v), 0)} ${w} ${t}`;
     const b = p.bias_now || {}, L = p.side === "LONG", lbl = L ? "long" : "short";
     const arrows = (b.tfs || []).map(t => `<i class="${t.dir > 0 ? "u" : t.dir < 0 ? "d" : "f"}">${t.tf}${t.dir > 0 ? "↑" : t.dir < 0 ? "↓" : "·"}</i>`).join("");
     const biasCell = b.label ? `<b><span class="${esc(b.rel)}">${esc(b.state && b.state !== b.label ? b.state : b.label)}</span><span class="vt-tfs">${arrows}</span></b>
         <em>${esc(REL[b.rel] || b.rel)} this ${lbl} · score ${b.score > 0 ? "+" : ""}${fmt(b.score, 2)}${b.at_entry ? " · at entry: " + esc(b.at_entry) : ""}</em>`
       : `<b class="mut">—</b><em>${b.at_entry ? "at entry: " + esc(b.at_entry) : "no bias reading yet"}</em>`;
-    const stopCell = p.locked_usd > 0 ? `<small>If the stop is hit</small><b class="up num">+${money(p.locked_usd, 2)}</b><em>stop is in profit</em>`
-      : `<small>Risk to the stop</small><b class="down num">${p.risk_usd == null ? "—" : "−" + money(p.risk_usd, 2)}</b><em>${p.risk_usd == null ? "no stop" : "if the stop is hit"}</em>`;
-    const tgtCell = p.target_usd != null ? `<b class="up num">+${money(p.target_usd, 2)}</b><em>at ${fmt(p.target, p.symbol === "XAUUSD" ? 2 : 1)}</em>`
+    const stopCell = p.locked_usd > 0 ? `<small>If the stop is hit</small><b class="up num">+${money(p.locked_usd, 2)}</b><em>in profit${away(p.pips_to_stop, "away")}</em>`
+      : `<small>Risk to the stop</small><b class="down num">${p.risk_usd == null ? "—" : "−" + money(p.risk_usd, 2)}</b><em>${p.risk_usd == null ? "no stop" : p.pips_to_stop == null ? "if the stop is hit" : fmt(p.pips_to_stop, 0) + " " + w + " away"}</em>`;
+    const tgtCell = p.target_usd != null ? `<b class="up num">+${money(p.target_usd, 2)}</b><em>at ${fmt(p.target, p.symbol === "XAUUSD" ? 2 : 1)}${away(p.pips_to_target, "to go")}</em>`
       : `<b class="mut">No fixed target</b><em>exits by its own rule</em>`;
-    return `<div class="vt-facts"><div><small>Market bias now</small>${biasCell}</div><div>${stopCell}</div>
-      <div><small>Target</small>${tgtCell}</div><div><small>Risked at entry</small><b class="num">${p.initial_risk_usd == null ? "—" : money(p.initial_risk_usd, 2)}</b><em>${p.initial_risk_usd != null && p.risk_usd != null && p.target_usd != null && p.initial_risk_usd > 0 ? "target " + fmt(p.target_usd / p.initial_risk_usd, 1) + "× that" : "initial stop and size"}</em></div></div>`;
+    const sz = p.lots == null ? "" : `<div><small>Size</small><b class="num">${fmt(p.lots, 2)} lot</b><em>${fmt(p.qty, p.qty % 1 ? 1 : 0)} ${p.symbol === "XAUUSD" ? "oz" : "units"}</em></div>`;
+    return `<div class="vt-facts${sz ? " six" : ""}"><div><small>Market bias now</small>${biasCell}</div><div>${stopCell}</div>
+      <div><small>Target</small>${tgtCell}</div><div><small>Risked at entry</small><b class="num">${p.initial_risk_usd == null ? "—" : money(p.initial_risk_usd, 2)}</b><em>${p.initial_risk_usd != null && p.risk_usd != null && p.target_usd != null && p.initial_risk_usd > 0 ? "target " + fmt(p.target_usd / p.initial_risk_usd, 1) + "× that" : p.pips_risk != null ? "stop was " + fmt(p.pips_risk, 0) + " " + w : "initial stop and size"}</em></div>${sz}</div>`;
   };
-  return {row, head, cols, today, closedObj, av, facts, biasLine};
+  return {row, head, cols, today, closedObj, av, facts, biasLine, pips};
 })();
 
 /* practice overview: the cards become a table when the Volt theme is on */
@@ -5895,7 +5900,7 @@ window.VT = (() => {
   const addFacts = s => $("#positions").querySelectorAll(".pc").forEach((c, i) => { const p = s.positions[i]; if(!p) return;
     c.querySelectorAll(".prow .tag:not(.acc)").forEach(t => { if(t.textContent.trim() === "n/a") t.remove(); });
     const m = c.querySelector(":scope > .meta") || c.querySelector(".prow");
-    if(m && !c.querySelector(".vt-facts")) m.insertAdjacentHTML("afterend", VT.facts(p)); });
+    if(m && !c.querySelector(".vt-facts")) m.insertAdjacentHTML("afterend", VT.facts({...p, lots:null})); });   /* the card has its own Size cell */
   positions = function(s){
     const box = sec();
     if(document.documentElement.dataset.skin !== "volt"){ if(box) box.classList.remove("vtable"); _pos(s); return addFacts(s); }
@@ -5908,7 +5913,7 @@ window.VT = (() => {
     let body;
     if(TAB === "open"){
       body = s.positions.length ? VT.cols(false) + s.positions.map(p => VT.row({id:p.id, symbol:p.symbol, side:p.side, strategy:p.strategy,
-          entry:p.entry, mark:p.price, spark:p.spark, pnl:p.unrealized, r:p.r_now, biasHtml:VT.biasLine(p)}, OPEN.has(p.id), false)).join("") : "";
+          entry:p.entry, mark:p.price, spark:p.spark, pnl:p.unrealized, r:p.r_now, pips:VT.pips(p), biasHtml:VT.biasLine(p)}, OPEN.has(p.id), false)).join("") : "";
     } else {
       body = done == null ? `<div class="vt-empty">Loading…</div>` : done.length ? VT.cols(true) + done.map(t => VT.row(VT.closedObj(t), false, true)).join("")
         : `<div class="vt-empty">No trades closed since the 17:00 New York roll.</div>`;
