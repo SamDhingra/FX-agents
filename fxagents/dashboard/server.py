@@ -42,7 +42,8 @@ def snapshot(ctx) -> dict:
         return (units.position(cfg, p.to_public(mult))
                 | {"spark": price_path(store, p.symbol, p.opened_ts) if store is not None else [],
                    "target": round(tgt, 4) if tgt is not None else None,     # no far-off 99R target for rule books
-                   "bias_now": posinfo.bias(st, cfg, p), **posinfo.money(p, mult, tgt)})
+                   "bias_now": posinfo.bias(st, cfg, p), **posinfo.money(p, mult, tgt), **posinfo.pips(cfg, p, tgt),
+                   "sizing": (p.meta or {}).get("sizing")})
     positions = [pub(p) for p in st.positions.values() if p.status == "open"]
     unreal = sum(p["unrealized"] for p in positions)
     open_risk = 0.0

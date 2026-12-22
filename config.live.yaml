@@ -73,6 +73,7 @@ risk:
   daily_loss_limit_pct: 0.10    # −10% day → flatten and halt until tomorrow (Risk page)
   max_drawdown_pct: 0.35        # −35% from the peak → halt (Risk page)
   max_margin_pct_per_position: 0.40   # one position may tie up 40% of equity in margin; bigger orders are cut down
+                                # (trades sized by risk; a fixed lot is held to the total below instead, Dec 21 2026)
   max_margin_pct_total: 0.80
 
 c10_account:                    # C10 afternoon continuation on the whole account
@@ -93,7 +94,7 @@ gold_breakout_account:          # gold overnight-range breakout on the whole acc
   symbols: [XAUUSD]
   risk_pct: 0.03
   lots: 0.03                    # Dec 16 2026 (Sam): fixed 0.03 lot (3 oz) per trade instead of sizing by risk;
-                                # still cut to the 20% risk ceiling and the margin limits (Risk page to change)
+                                # cut only by the 20% risk ceiling and the total margin limit (Risk page to change)
 
 h1_trend_account:               # gold H1 volatility trend on the whole account
   enabled: true
@@ -101,7 +102,7 @@ h1_trend_account:               # gold H1 volatility trend on the whole account
   symbols: [XAUUSD]
   risk_pct: 0.03
   lots: 0.03                    # Dec 16 2026 (Sam): fixed 0.03 lot (3 oz) per trade instead of sizing by risk;
-                                # still cut to the 20% risk ceiling and the margin limits (Risk page to change)
+                                # cut only by the 20% risk ceiling and the total margin limit (Risk page to change)
 
 shadow:
   enabled: true

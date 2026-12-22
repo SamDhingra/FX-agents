@@ -64,7 +64,7 @@ pollStrip();
 
 /* ── new pages ── */
 const PAGES = {
-  desk: ["Live desk", "Account, limits, open trades with one-tap controls, and the checklist before the next trade."],
+  desk: ["Live desk", "The account, every open trade, today so far and what comes next."],
   journal: ["Journal & review", "Tag, grade and annotate every live trade; see which habits make and cost money."],
   lcompare: ["Live vs paper", "The real account next to its paper books — by book, by instrument, over time."],
   risk: ["Risk", "Risk per trade for each book and the account limits, inside the ceilings set on the server."],
@@ -86,20 +86,23 @@ $$('[data-p="compare"]').forEach(b => b.dataset.p = "lcompare");
 const mon = [...side.querySelectorAll(".nav-label")].pop();
 mon.insertAdjacentHTML("beforebegin", `<div class="nav-label">LIVE</div><button class="nav" data-p="members"><svg><use href="#i-bot"/></svg>Members</button><button class="nav" data-p="account"><svg><use href="#i-sun"/></svg>Account security</button>`);
 const sheet = $("#moreSheet");
-sheet.insertAdjacentHTML("afterbegin", `<button data-p="risk"><svg><use href="#i-dial"/></svg>Risk</button><button data-p="journal"><svg><use href="#i-list"/></svg>Journal &amp; review</button><button data-p="home"><svg><use href="#i-home"/></svg>Overview</button><button data-p="members"><svg><use href="#i-bot"/></svg>Members</button><button data-p="account"><svg><use href="#i-sun"/></svg>Account security</button>`);
-MORE.push("risk", "journal", "home", "members", "account");
+sheet.insertAdjacentHTML("afterbegin", `<button data-p="risk"><svg><use href="#i-dial"/></svg>Risk</button><button data-p="journal"><svg><use href="#i-list"/></svg>Journal &amp; review</button><button data-p="members"><svg><use href="#i-bot"/></svg>Members</button><button data-p="account"><svg><use href="#i-sun"/></svg>Account security</button>`);
+MORE.push("risk", "journal", "members", "account");
+side.querySelectorAll('[data-p="home"]').forEach(b => b.remove());            /* the overview is part of the desk now */
 const homeTab = $('.tabbar [data-p="home"]');
 if(homeTab){ homeTab.dataset.p = "desk"; homeTab.lastChild.textContent = "Desk"; }
-$$('[data-p="desk"],[data-p="risk"],[data-p="journal"],[data-p="members"],[data-p="account"],[data-p="lcompare"],#moreSheet [data-p="home"]').forEach(b => b.onclick = () => go(b.dataset.p));
+$$('[data-p="desk"],[data-p="risk"],[data-p="journal"],[data-p="members"],[data-p="account"],[data-p="lcompare"]').forEach(b => b.onclick = () => go(b.dataset.p));
 
 let timer = null;
 const _go = go;
 go = function(p){
+  if(p === "home") p = "desk";
   _go(p);
   clearInterval(timer); timer = null;
   if(!PAGES[p]) return;
   const load = {desk: loadDesk, risk: loadRisk, journal: loadJournal, lcompare: loadCompare, members: loadMembers, account: loadAccount}[p];
   load();
+  if(p === "desk" && DESK_BUILT && S) deskShared(S);
   if(p === "desk") timer = setInterval(() => {
     const typing = document.activeElement && document.activeElement.closest && document.activeElement.closest("#lv-desk input");
     if(document.visibilityState === "visible" && page === "desk" && !typing) loadDesk(); }, 5000);
@@ -120,9 +123,11 @@ const stratLabel = s => { s = String(s || ""); const b = bookOf(s); if(b[0] && b
 const symName = s => ({XAUUSD:"Gold", NDQ:"NDQ", US30:"US30", US2000:"US2000"})[s] || s;
 async function loadDesk(){
   try{ [DESK, RISK] = await Promise.all([J("api/live/desk"), RISK && Date.now() - (RISK._t || 0) < 60000 ? RISK : J("api/live/risk").then(r => (r._t = Date.now(), r))]); }
-  catch(e){ $("#lv-desk").innerHTML = `<div class="lv-card">Couldn't load the desk (${E(e.message)}).</div>`; return; }
+  catch(e){ if(!DESK_BUILT) $("#lv-desk").innerHTML = `<div class="lv-card">Couldn't load the desk (${E(e.message)}).</div>`; else toast("Couldn't refresh the desk: " + e.message); return; }
   strip(DESK);
+  const first = !DESK_BUILT;
   renderDesk();
+  if(first && S && page === "desk"){ deskShared(S); if(typeof loadBiasGrid === "function") loadBiasGrid(false).then(() => S && bias(S)); }
 }
 function gauge(d){
   const a = d.account, cap = a.loss_cap || 0;
@@ -148,79 +153,145 @@ function gauge(d){
     <div class="lbl"><span>Halt −${money(cap, 0)}</span><span>0</span><span>+${money(cap, 0)}</span></div>
     <div class="cap ${over ? "hot" : ""}">${d.buffer && d.buffer.unknown ? `<b class="down">A stop is missing — the loss if stops are hit can't be worked out.</b> ` : ""}${open ? `If every stop is hit from here (−${money(open, 0)}), today ends at <b class="${cls(pnl - open)}">${smoney(pnl - open, 0)}</b>${over ? " — past the daily halt" : ""}.` : `Nothing at risk right now.`}</div></div>`;
 }
+/* Dec 21 2026 (Sam): the live desk and the overview are one page. The page is built once from fixed slots; each refresh
+   repaints only the slots whose content changed, and never while a finger is down or an input has the cursor (the old
+   desk rebuilt everything every 5 s, which could swallow a tap). The equity chart and the market-bias cards are the
+   overview's own, moved here. */
+let PRESS = 0, DESK_BUILT = false, FIRST_OPEN = false;
+document.addEventListener("pointerdown", e => { if(e.target.closest && e.target.closest("#lv-desk")) PRESS = Date.now() + 4000; }, true);
+["pointerup", "pointercancel"].forEach(t => document.addEventListener(t, () => { if(PRESS) PRESS = Date.now() + 350; }, true));
+function buildDesk(){
+  if(DESK_BUILT) return; DESK_BUILT = true;
+  const el = $("#lv-desk"); el.classList.add("dk");
+  el.innerHTML = `<div id="dkNews" class="dk-news"></div>` +
+    `<div class="lv-card" id="dk-acct"></div>
+     <div class="dk-col dk-a"><div class="lv-card dk-pos lv-postab" id="dk-pos"></div><div class="lv-card dk-day" id="dk-day"></div>
+       <div class="dk-perf" id="dkPerf"></div><div class="dk-mkt" id="dkMkt"></div></div>
+     <div class="dk-col dk-b">${["limit", "check", "books", "saw"].map(k => `<div class="lv-card dk-${k}" id="dk-${k}"></div>`).join("")}</div>`;
+  const mv = (sel, to) => { const n = $(sel); if(n) $(to).appendChild(n); };
+  mv("#newsBanner", "#dkNews"); mv("#hero", "#dkPerf"); mv("#p-home .market-card", "#dkMkt");
+}
+/* the overview's own painters, now that its cards live on the desk */
+const _renderLv = render;
+render = function(s){ _renderLv(s); if(page === "desk") deskShared(s); };
+function deskShared(s){ if(!s || !DESK_BUILT) return; try{ banner(s); hero(s); equity(s); bias(s); }catch(e){ console.warn("desk", e); } }
+setInterval(() => { if(page === "desk" && document.visibilityState === "visible" && typeof loadBiasGrid === "function") loadBiasGrid(false).then(() => S && page === "desk" && bias(S)); }, 30000);
+
+function slot(id, html){
+  const el = $("#dk-" + id); if(!el || el._h === html) return false;
+  const a = document.activeElement;
+  if(a && a.tagName === "INPUT" && el.contains(a)) return false;
+  el._h = html; el.innerHTML = html; return true;
+}
+const held = iso => { const m = Math.max(0, Math.round((new Date(DESK.now) - new Date(iso)) / 60000)); return m < 60 ? m + "m" : Math.floor(m / 60) + "h " + String(m % 60).padStart(2, "0") + "m"; };
+const pipTxt = p => p.pips_now == null ? "" : `${p.pips_now > 0 ? "+" : p.pips_now < 0 ? "−" : ""}${fmt(Math.abs(p.pips_now), 1)} ${p.pip_word || "pips"}`;
+const lotTxt = v => fmt(v, 2) + " lot";
+
+/* the trading day as one line, 17:00 → 17:00 New York: sessions, every trade as a bar, where each open one must end,
+   the news still to come, and a dot for each setup the bot looked at */
+const dayPos = m => ((m - 1020 + 2880) % 1440) / 14.40;
+const nyMin = iso => { const t = new Date(iso).toLocaleTimeString("en-GB", {timeZone:"America/New_York", hour:"2-digit", minute:"2-digit"}); return +t.slice(0, 2) * 60 + +t.slice(3, 5); };
+function dayLine(d, pos, done){
+  const now = dayPos(nyMin(d.now)), bars = [];
+  const add = (t, open) => { const a = dayPos(nyMin(t.opened)), z = open ? now : dayPos(nyMin(t.closed)); bars.push({t, open, a: a > z ? 0 : a, z}); };
+  (done || []).forEach(t => t.opened && add(t, false)); pos.forEach(p => p.opened && add(p, true));
+  bars.sort((x, y) => x.a - y.a);
+  const lanes = [];
+  bars.forEach(b => { const end = b.open && b.t.deadline_min != null ? Math.max(b.z, dayPos(b.t.deadline_min)) : b.z;
+    let k = lanes.findIndex(e => e <= b.a - .4); if(k < 0){ k = lanes.length; lanes.push(0); } lanes[k] = Math.max(end, b.a + 2); b.k = k; b.end = end; });
+  const H = Math.max(1, lanes.length) * 16 + 8;
+  const col = v => v == null || v === 0 ? "var(--muted)" : v > 0 ? "var(--up)" : "var(--down)";
+  const bar = b => { const pnl = b.open ? b.t.unrealized : b.t.realized;
+    const tt = `${symName(b.t.symbol)} ${String(b.t.side).toLowerCase()}, ${stratLabel(b.t.strategy)}: ${pnl == null ? "" : smoney(pnl, 2)}${b.open ? ", open" : ""}`;
+    return `${b.open && b.end > b.z ? `<span class="to" style="left:${b.z}%;width:${b.end - b.z}%;top:${b.k * 16 + 9}px;--c:${col(pnl)}"></span>` : ""}<button class="tr${b.open ? " live" : ""}" data-day="${E(b.t.id)}" data-open="${b.open ? 1 : 0}" title="${E(tt)}" aria-label="${E(tt)}" style="left:${b.a}%;width:max(8px,${Math.max(0, b.z - b.a)}%);top:${b.k * 16 + 4}px;--c:${col(pnl)}"></button>`; };
+  const start = new Date(new Date(d.now).getTime() - now * 14.4 * 60000);
+  const dots = d.signals.filter(x => !HIDE.has(x.symbol) && x.ts && new Date(x.ts) >= start).map(x => `<i class="sg ${x.action === "taken" ? "u" : ""}" style="left:${dayPos(nyMin(x.ts))}%" title="${E(hm(x.ts) + " " + symName(x.symbol) + " " + stratLabel(x.strategy) + ": " + (x.action === "taken" ? "taken" : x.why || x.action))}"></i>`).join("");
+  const news = (d.decisions || []).filter(x => x.kind === "news" || x.kind === "calendar").map(x => `<i class="nw" style="left:${dayPos(x.min)}%" title="${E(x.time + " " + x.text)}"></i>`).join("");
+  const flat = String(d.flatten_at || "15:50"), fm = +flat.slice(0, 2) * 60 + +flat.slice(3, 5);
+  const ses = [["Asia", 1140, 180], ["London", 180, 480], ["New York", 480, 1020]].map(([n, a, z]) => { const x = dayPos(a), y = n === "New York" ? 100 : dayPos(z);
+    return `<span class="ss${now >= x && now < y ? " on" : ""}" style="left:${x}%;width:${y - x}%">${n}</span>`; }).join("");
+  return `<div class="dl"><div class="dl-ss">${ses}</div><div class="dl-tr" style="height:${H}px">${bars.map(bar).join("")}
+      <span class="fl" style="left:${dayPos(fm)}%" title="Everything closes at ${E(flat)}"></span><span class="nowl" style="left:${now}%"></span></div>
+    <div class="dl-sg">${dots}${news}</div><div class="dl-ax num">${[["17:00", 1020], ["21:00", 1260], ["01:00", 60], ["05:00", 300], ["09:00", 540], ["13:00", 780]].map(([t, m]) => `<span style="left:${dayPos(m)}%">${t}</span>`).join("")}</div></div>`;
+}
 function renderDesk(){
+  if(!DESK) return;
+  buildDesk();
+  if(PRESS && Date.now() < PRESS){ setTimeout(renderDesk, Math.max(60, PRESS - Date.now() + 20)); return; }
+  PRESS = 0;
   const d = DESK, a = d.account, el = $("#lv-desk");
-  const keepInputs = {}; el.querySelectorAll("input[data-keep]").forEach(i => keepInputs[i.dataset.keep] = i.value);
-  const openEls = [...el.querySelectorAll("details[data-id][open]")].map(x => x.dataset.id);
   const pos = d.positions.filter(p => !HIDE.has(p.symbol));
   const dayPct = a.day_start ? a.day_pnl / a.day_start : 0;
-  const state = d.hold ? ["hold", "On hold", "The live account opens no new trades until you release it."]
-    : !d.trading_enabled ? ["halt", "Entries off", d.halt_reason || "paused"]
-    : ["on", "Trading", `Up to ${a.max_open} trades · flat at ${d.flatten_at} NY`];
-  const ctrls = d.hold
-    ? `<div class="lv-inline" style="margin:0"><input id="holdCode" data-keep="holdcode" inputmode="numeric" autocomplete="one-time-code" placeholder="Authenticator code" aria-label="Authenticator code">
-       <button class="lv-btn pri" data-hold="off">Release</button></div>`
-    : `${d.trading_enabled ? `<button class="lv-btn" data-ctl="pause">Pause entries</button>` : `<button class="lv-btn pri" data-ctl="resume">Resume entries</button>`}
-       <button class="lv-btn" data-hold="on">Hold</button>
-       <button class="lv-btn danger ${armed.flatten ? "arm" : ""}" data-ctl="flatten">${armed.flatten ? "Tap again: close all" : "Flatten all"}</button>`;
-  const cockpit = `<div class="lv-card lv-cockpit st-${state[0]}">
-    <div class="ck-top"><span class="ck-state"><i></i>${state[1]}</span><span class="mut ck-sub">${E(state[2])}</span><span class="sp"></span><span class="mut num" style="font-size:12px">${E(hm(d.now))} NY</span></div>
-    <div class="ck-main">
-      <div class="ck-eq"><div class="mut l">Balance</div><div class="big num">${money(a.equity, 2)}</div>
-        <div class="num ck-day ${cls(a.day_pnl)}">${smoney(a.day_pnl, 2)} <span class="mut">today${a.day_start ? ` · ${dayPct >= 0 ? "+" : "−"}${Math.abs(dayPct * 100).toFixed(2)}%` : ""} · ${d.today.trades} closed · ${R(d.today.sum_r)}</span></div></div>
-      ${gauge(d)}
-    </div>
-    <div class="ck-ctl">${ctrls}</div><div class="lv-msg" id="ctlMsg"></div></div>`;
-  const emptyTxt = `<div class="lv-empty">${d.hold ? "Nothing open. Release the hold above when you're ready to trade." : "Nothing open. New trades appear here the moment they fill."}</div>`;
-  const volt = window.VT && document.documentElement.dataset.skin === "volt";
-  let posHtml = pos.length ? pos.map(posCard).join("") : emptyTxt;
-  if(volt){                                   /* Dec 16 2026: ChatGPT's Open / Closed table; the full card opens under a row */
-    const done = LV_CLOSED ? VT.today(LV_CLOSED, d.now) : null;
-    const body = LV_TAB === "open"
-      ? (pos.length ? VT.cols(false) + pos.map(p => VT.row({id:p.id, symbol:p.symbol, side:p.side, strategy:p.strategy, label:symName(p.symbol),
-          sub:stratLabel(p.strategy) + ((p.hazards || []).some(h => h.level === "n") ? " · ⚠ " + p.hazards.find(h => h.level === "n").text : ""),
-          entry:p.entry, mark:p.last, spark:p.spark, pnl:p.unrealized, r:p.r_now, biasHtml:VT.biasLine(p)}, LV_OPEN.has(p.id), false)).join("") : emptyTxt)
-      : (done == null ? `<div class="vt-empty">Loading…</div>` : done.length ? VT.cols(true) + done.map(t => VT.row({...VT.closedObj(t), label:symName(t.symbol), sub:stratLabel(t.strategy) + (t.exit_reason ? " · " + String(t.exit_reason).replace(/_/g, " ") : "")}, false, true)).join("")
-          : `<div class="vt-empty">No trades closed since the 17:00 New York roll.</div>`);
-    posHtml = VT.head(LV_TAB, pos.length, done ? done.length : null) + body
-      + (LV_TAB === "open" && pos.length ? `<div class="vt-pool" hidden>${pos.map(posCard).join("")}</div>` : "");
+  const openPnl = pos.reduce((s, p) => s + (p.unrealized || 0), 0), b = d.buffer || {};
+  const done = LV_CLOSED ? VT.today(LV_CLOSED, d.now).filter(t => !HIDE.has(t.symbol)) : null;
+  const realized = done ? done.reduce((s, t) => s + (t.realized || 0), 0) : null;
+  const state = d.hold ? ["hold", "On hold", "No new trades until you release it."]
+    : !d.trading_enabled ? ["halt", "Entries off", d.halt_reason || "paused"] : ["on", "Trading", `Up to ${a.max_open} trades, flat at ${d.flatten_at}`];
+  const hold = d.hold ? `<span class="dk-hold"><input id="holdCode" inputmode="numeric" autocomplete="one-time-code" placeholder="Authenticator code" aria-label="Authenticator code"><button class="lv-btn pri" data-hold="off">Release</button></span>`
+    : `<button class="lv-btn" data-hold="on">Hold account</button>`;
+  /* 1 · the account in one glance */
+  const acct = $("#dk-acct"); acct.className = `lv-card lv-cockpit dk-acct st-${state[0]}`;
+  if(slot("acct", `<div class="ak-l"><div class="ak-st"><span class="ck-state"><i></i>${state[1]}</span><span class="mut">${E(state[2])}</span></div>
+      <div class="big num">${money(a.equity, 2)}</div>
+      <div class="num ck-day ${cls(a.day_pnl)}">${smoney(a.day_pnl, 2)} <span class="mut">today${a.day_start ? `, ${dayPct >= 0 ? "+" : "−"}${Math.abs(dayPct * 100).toFixed(2)}%` : ""}</span></div></div>
+    <div class="ak-k"><div><span>Open P&amp;L</span><b class="num ${cls(openPnl)}">${pos.length ? smoney(openPnl, 2) : "$0"}</b><em>${pos.length ? pos.length + (pos.length > 1 ? " trades" : " trade") + " open" : "nothing open"}</em></div>
+      <div><span>Closed today</span><b class="num ${cls(realized)}">${realized == null ? "…" : smoney(realized, 2)}</b><em>${done == null ? "" : done.length + (done.length === 1 ? " trade" : " trades")}</em></div>
+      <div><span>If every stop is hit</span><b class="num ${b.to_stop_usd ? "down" : ""}">${b.unknown ? "unknown" : b.to_stop_usd ? "−" + money(b.to_stop_usd, 2) : "$0"}</b><em>${b.unknown ? "a stop is missing" : "from the price now"}</em></div></div>
+    <div class="ak-c">${hold}<div class="lv-msg" id="ctlMsg"></div></div>`)) wireHold();
+  /* 2 · trades: the row is the summary, a tap opens everything about it in place */
+  if(!FIRST_OPEN){ FIRST_OPEN = true; if(pos.length === 1) LV_OPEN.add(pos[0].id); }
+  const warn = p => (p.hazards || []).find(h => h.level === "n");
+  const emptyTxt = `<div class="vt-empty">${d.hold ? "Nothing open. Release the hold when you're ready to trade." : "Nothing open. New trades appear here the moment they fill."}</div>`;
+  const keep = {}, det = [...el.querySelectorAll("#dk-pos details[open]")].map(x => x.dataset.id);
+  el.querySelectorAll("#dk-pos input[data-keep]").forEach(i => keep[i.dataset.keep] = i.value);
+  const rows = LV_TAB === "open"
+    ? (pos.length ? VT.cols(false) + pos.map(p => VT.row({id:p.id, symbol:p.symbol, side:p.side, strategy:p.strategy, label:symName(p.symbol),
+        sub:`${stratLabel(p.strategy)}, ${lotTxt(p.lots)}${warn(p) ? " · ⚠ " + warn(p).text : ""}`, entry:p.entry, mark:p.last, spark:p.spark,
+        pnl:p.unrealized, r:p.r_now, pips:pipTxt(p), biasHtml:VT.biasLine(p), body:LV_OPEN.has(p.id) ? posCard(p) : ""}, LV_OPEN.has(p.id), false)).join("") : emptyTxt)
+    : (done == null ? `<div class="vt-empty">Loading…</div>` : done.length ? VT.cols(true) + done.map(t => VT.row({...VT.closedObj(t), label:symName(t.symbol), pips:t.pips == null ? "" : pipTxt({pips_now:t.pips, pip_word:/NDQ|US/.test(t.symbol) ? "pts" : "pips"}), sub:stratLabel(t.strategy) + (t.exit_reason ? ", " + String(t.exit_reason).replace(/_/g, " ") : "")}, false, true)).join("")
+        : `<div class="vt-empty">No trades closed since the 17:00 New York roll.</div>`);
+  if(slot("pos", VT.head(LV_TAB, pos.length, done ? done.length : null, `<button class="lv-link" data-go="trades">History</button>`) + rows)){
+    el.querySelectorAll("#dk-pos input[data-keep]").forEach(i => { if(keep[i.dataset.keep] != null) i.value = keep[i.dataset.keep]; });
+    det.forEach(id => { const x = el.querySelector(`#dk-pos details[data-id="${CSS.escape(id)}"]`); if(x) x.open = true; });
+    wirePos();
   }
-  const books = (RISK ? RISK.items.filter(i => i.book) : []).map(i => {
-    const b = BOOKS.find(x => x[0] === i.key); const mine = b ? pos.filter(p => b[2](p.strategy)) : [];
-    return `<div class="lv-row"><span class="grow"><b>${E(b ? b[1] : i.label)}</b><span class="mut" style="font-size:12px"> · ${(i.value * 100).toFixed(2)}%${i.capital_frac < 1 ? ` of ${Math.round(i.capital_frac * 100)}%` : ""}</span></span>
-      <span class="mut num" style="font-size:12px">${i.risk_usd != null ? money(i.risk_usd, 0) + " / stop" : ""}</span>
-      ${mine.length ? `<span class="lv-chip on" style="font-size:11px">${mine.length} open</span>` : ""}</div>`; }).join("");
+  /* 3 · how much of today's limit is spoken for */
+  slot("limit", `<h3>Daily limit <span class="sp"></span><button class="lv-link" data-go="risk">Risk</button></h3>${gauge(d)}`);
+  /* 4 · the day */
   const kindIcon = {exit: "⏱", flatten: "■", calendar: "!", news: "✦"};
-  const dec = (d.decisions || []).map(x => `<div class="lv-row lv-dec k-${E(x.kind)}"><span class="num t">${E(x.time)}</span><i aria-hidden="true">${kindIcon[x.kind] || "·"}</i><span class="grow">${E(x.text)}</span></div>`).join("");
-  const side = `<div class="lv-card"><h3>Next decisions <span class="sp"></span><span class="mut" style="font-weight:500;font-size:12px">New York</span></h3><div class="lv-list">${dec || `<div class="mut">Nothing scheduled.</div>`}</div></div>
-    <div class="lv-card"><h3>Before the next trade</h3>${checklist(d)}</div>
-    <div class="lv-card"><h3>Books on this account <span class="sp"></span><button class="lv-link" data-go="risk">Risk</button></h3><div class="lv-list">${books || `<div class="mut">—</div>`}</div></div>`;
-  const setups = `<div class="lv-card s7"><h3>What the bot saw <span class="sp"></span><span class="mut" style="font-weight:500;font-size:12px">latest first</span></h3><div class="lv-list lv-tl">${
-    d.signals.filter(s => !HIDE.has(s.symbol)).sort((x, y) => String(y.ts).localeCompare(String(x.ts))).slice(0, 10).map(s => `<div class="lv-row">
+  const dec = (d.decisions || []).slice(0, 4).map(x => `<div class="lv-row lv-dec k-${E(x.kind)}"><span class="num t">${E(x.time)}</span><i aria-hidden="true">${kindIcon[x.kind] || "·"}</i><span class="grow">${E(x.text)}</span></div>`).join("");
+  if(slot("day", `<h3>Today <span class="sp"></span><span class="mut" style="font-weight:500;font-size:12px">New York time</span></h3>${dayLine(d, pos, done)}<div class="lv-list dl-next">${dec}</div>`))
+    el.querySelectorAll("[data-day]").forEach(x => x.onclick = () => x.dataset.open === "1" ? toggleTrade(x.dataset.day, true) : openClosed(x.dataset.day));
+  slot("check", `<h3>Before the next trade</h3>${checklist(d)}`);
+  /* 5 · books, with the size each really trades */
+  const books = (RISK ? RISK.items.filter(i => i.book) : []).map(i => {
+    const bk = BOOKS.find(x => x[0] === i.key), mine = bk ? pos.filter(p => bk[2](p.strategy)) : [], n = i.next;
+    const pct = `${(i.value * 100).toFixed(2)}%${i.capital_frac < 1 ? ` of ${Math.round(i.capital_frac * 100)}%` : ""}`;
+    const size = i.lots > 0 ? `<b class="num">${lotTxt(i.lots)}</b>${i.key === "playbook" ? ` <span class="mut">gold, NDQ ${pct}</span>` : ""}` : `<span class="num">${pct}</span>`;
+    return `<div class="dk-bk"><span><b>${E(bk ? bk[1] : i.label)}</b>${n && n.cut ? `<small class="warn">${n.lots > 0 ? "Would trade " + lotTxt(n.lots) + " now" : "Can't trade now"}: ${E(cutWhy(n.how))}</small>` : ""}</span>
+      ${mine.length ? `<span class="lv-chip on" style="font-size:11px">${mine.length} open</span>` : ""}<span class="sz">${size}</span></div>`; }).join("");
+  slot("books", `<h3>Size per trade <span class="sp"></span><button class="lv-link" data-go="risk">Change</button></h3><div>${books || `<div class="mut">—</div>`}</div>
+    <div class="mut" style="font-size:12px;margin-top:10px">Members copying: ${d.members.copy_enabled ? `<b class="up">on</b>, ${d.members.linked} connected` : `off`}</div>`);
+  slot("saw", `<h3>What the bot saw <span class="sp"></span><span class="mut" style="font-weight:500;font-size:12px">latest first</span></h3><div class="lv-list lv-tl">${
+    d.signals.filter(s => !HIDE.has(s.symbol)).sort((x, y) => String(y.ts).localeCompare(String(x.ts))).slice(0, 8).map(s => `<div class="lv-row">
       <span class="lv-dot ${s.action === "taken" ? "u" : s.action === "rejected" ? "d" : ""}"></span><span class="num mut">${E(hm(s.ts))}</span><b>${E(symName(s.symbol))}</b>
-      <span class="grow"><span>${E(stratLabel(s.strategy))}</span> <span class="mut" title="${E(s.why || "")}">${s.action === "taken" ? "taken" : E(s.why || s.action)}</span></span></div>`).join("") || `<div class="mut">No setups yet today.</div>`}</div></div>`;
-  const mk = `<div class="lv-card s5"><h3>Markets</h3><div class="lv-mk">${d.markets.filter(m => !HIDE.has(m.symbol)).map(m => { const b = m.bias || {};
-      const sq = (k, v) => `<span class="tfq ${v > 0 ? "u" : v < 0 ? "d" : ""}" title="${k}: ${v > 0 ? "up" : v < 0 ? "down" : "mixed"}">${k}</span>`;
-      return `<div class="mk"><div><b>${E(symName(m.symbol))}</b><div class="num big">${m.price != null ? fmt(m.price, m.symbol === "XAUUSD" ? 2 : 1) : "—"}</div></div>
-        <div style="text-align:right"><div class="${cls(b.score)}" style="font-weight:600">${E(b.label || "—")}</div><div class="tfqs">${sq("D", b.d)}${sq("4H", b.h4)}${sq("1H", b.h1)}</div></div></div>`; }).join("")}</div>
-    <div class="mut" style="font-size:12px;margin-top:10px">Members copying: ${d.members.copy_enabled ? `<b class="up">on</b> · ${d.members.linked} connected` : `<b>off</b>`}</div></div>`;
-  el.innerHTML = cockpit + `<div class="lv-card s8 lv-postab">${volt ? "" : `<h3>Open trades <span class="mut num" style="font-weight:500">${pos.length || ""}</span></h3>`}${posHtml}</div>`
-    + `<div class="s4 lv-stack">${side}</div>` + setups + mk;
-  el.querySelectorAll("input[data-keep]").forEach(i => { if(keepInputs[i.dataset.keep] != null) i.value = keepInputs[i.dataset.keep]; });
-  openEls.forEach(id => { const x = el.querySelector(`details[data-id="${CSS.escape(id)}"]`); if(x) x.open = true; });
-  if(volt){
-    if(LV_TAB === "open") pos.forEach(p => { const x = el.querySelector(`[data-vt="${CSS.escape(p.id)}"] .vt-x`), c = [...el.querySelectorAll(".lv-pos")].find(c => c.dataset.id === p.id); if(x && c) x.appendChild(c); });
-    el.querySelectorAll(".lv-pos").forEach(c => { if(!c.closest(".vt-x")) c.remove(); });
-    el.querySelectorAll(".vt-pool").forEach(x => x.remove());
-    el.querySelectorAll("[data-vtab]").forEach(b => b.onclick = () => { LV_TAB = b.dataset.vtab; if(LV_TAB === "closed") loadClosedLive(true); renderDesk(); });
-    el.querySelectorAll(".vt-row").forEach(r => { const id = r.dataset.vt, m = r.querySelector(".vt-main");
-      m.onclick = () => {
-        if(LV_TAB === "closed") return openLiveChart(id);
-        const on = !LV_OPEN.has(id); on ? LV_OPEN.add(id) : LV_OPEN.delete(id);
-        r.classList.toggle("open", on); m.setAttribute("aria-expanded", String(on)); r.querySelector(".vt-x").hidden = !on; }; });
-    loadClosedLive(false);
-  }
-  wireDesk();
+      <span class="grow" title="${E(s.why || "")}"><span>${E(stratLabel(s.strategy))}</span> <span class="mut">${s.action === "taken" ? "taken, " + E(s.why || "") : E(s.why || s.action)}</span></span></div>`).join("") || `<div class="mut">No setups yet today.</div>`}</div>`);
+  el.querySelectorAll("[data-go]").forEach(x => x.onclick = () => go(x.dataset.go));
+  loadClosedLive(false);
+}
+const cutWhy = how => String(how || "").replace(/^fixed [\d.]+ lot,? ?/, "").replace("cut to the margin room", "not enough margin").replace(/^cut to the (\S+) risk ceiling/, "over the $1 risk ceiling");
+function toggleTrade(id, show){
+  if(LV_TAB !== "open"){ LV_TAB = "open"; }
+  const on = show || !LV_OPEN.has(id); on ? LV_OPEN.add(id) : LV_OPEN.delete(id);
+  PRESS = 0; renderDesk();
+  if(show){ const r = $(`#dk-pos [data-vt="${CSS.escape(id)}"]`); if(r) r.scrollIntoView({block:"nearest", behavior:"smooth"}); }
+}
+function openClosed(id){ const t = (LV_CLOSED || []).find(x => x.id === id); if(t) openTrade(t); }
+function wirePos(){
+  const el = $("#dk-pos");
+  el.querySelectorAll("[data-vtab]").forEach(b => b.onclick = () => { LV_TAB = b.dataset.vtab; PRESS = 0; if(LV_TAB === "closed") loadClosedLive(true); renderDesk(); });
+  el.querySelectorAll(".vt-row").forEach(r => r.querySelector(".vt-main").onclick = () => LV_TAB === "closed" ? openClosed(r.dataset.vt) : toggleTrade(r.dataset.vt));
+  wireCards();
 }
 let LV_TAB = "open", LV_CLOSED = null, LV_CL_AT = 0;
 const LV_OPEN = new Set();
@@ -243,7 +314,7 @@ function rail(p){
   return `<div class="lv-rail" aria-hidden="true">
     <span class="fill ${(now - p.entry) * sgn >= 0 ? "u" : "d"}" style="left:${Math.min(a, b)}%;width:${Math.abs(b - a)}%"></span>
     <span class="tk stop" style="left:${xs(p.stop)}%"><em>Stop ${f(p.stop)}</em></span>
-    <span class="tk entry" style="left:${a}%"><em>Entry ${f(p.entry)}</em></span>
+    <span class="tk entry" style="left:${a}%"><em class="${a > 82 ? "e" : a < 18 ? "s" : ""}">Entry ${f(p.entry)}</em></span>
     ${tgtOk ? `<span class="tk tgt" style="left:${xs(T)}%"><em>Target ${f(T)}</em></span>` : ""}
     <span class="now" style="left:${b}%"></span></div>`;
 }
@@ -265,25 +336,27 @@ function sparkSvg(v, up){
   return `<svg class="lv-spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><polyline points="0,${H} ${pts} ${W},${H}" fill="${c}" opacity=".12" stroke="none"/><polyline points="${pts}" fill="none" stroke="${c}" stroke-width="1.6" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg>`;
 }
 function posCard(p){
-  const k = id => armed[p.id + ":" + id];
+  const k = id => armed[p.id + ":" + id], f = fmt2(p.symbol), w = p.pip_word || "pips";
   const beDone = (p.be - p.stop) * (p.side === "LONG" ? 1 : -1) <= 0;
+  const cut = /cut to/.test(p.sizing || "");
   return `<div class="lv-pos" data-id="${E(p.id)}">
-    <div class="hd">${avatar(p.symbol)}<span class="side ${p.side[0]}">${p.side === "LONG" ? "↗" : "↘"} ${p.side === "LONG" ? "Long" : "Short"}</span><b>${E(symName(p.symbol))}</b>${sparkSvg(p.spark, (p.unrealized || 0) >= 0)}
-      <span class="rnow"><span class="num ${cls(p.unrealized)}">${smoney(p.unrealized, 2)}</span><small class="num ${cls(p.r_now)}">${p.r_now == null ? "—" : R(p.r_now)}</small></span>
-      <span class="mut sub">${E(stratLabel(p.strategy))} · ${ago(p.opened)} ago${p.lots != null ? " · " + E(fmt(p.lots, 2)) + " lot" : ""}</span></div>
-    ${window.VT ? VT.facts(p) : ""}
+    <div class="pd-top"><div class="pd-pip"><b class="num ${cls(p.pips_now)}">${p.pips_now == null ? "—" : `${p.pips_now > 0 ? "+" : p.pips_now < 0 ? "−" : ""}${fmt(Math.abs(p.pips_now), 1)}`}</b><span class="mut">${w}</span></div>
+      <div class="pd-meta mut">Opened ${E(hm(p.opened))}, held ${held(p.opened)}${p.mfe_r > 0 ? `<br>Best so far ${R(p.mfe_r)}` : ""}${p.partial_done ? `<br>Part already banked` : ""}</div></div>
     ${(p.hazards || []).length ? `<div class="lv-hz">${p.hazards.map(h => `<span class="hz-${E(h.level)}">${E(h.text)}</span>`).join("")}</div>` : ""}
     ${rail(p)}
-    ${p.gain_atr ? `<div class="lv-plan"><b class="num">${p.gain_atr.x > 0 ? p.gain_atr.x.toFixed(1) + "×" : "—"}</b> <span class="mut">gold's 5-min range in profit (${E(fmt(p.gain_atr.atr, 2))}) · ${E(p.gain_atr.band)}${p.gain_atr.x > 0 ? " by 08:30 NY in 2024–26" : ""}</span></div>` : ""}
-    ${p.plan ? `<div class="lv-plan mut">Out: ${E(p.plan)}${p.target != null ? ` · target ${E(fmt2(p.symbol)(p.target))} ${E(p.target_how || "")}` : ""} · by <b class="num">${E(p.deadline)}</b> NY <span title="${E(p.deadline_why)}">(${E(p.deadline_why)})</span></div>` : ""}
-    ${p.pending_close ? `<div class="lv-msg down">Close pending at OANDA (${E(p.pending_close)}) — retrying every bar</div>` : ""}
-    <div class="lv-acts">
+    ${VT.facts(p)}
+    ${p.sizing ? `<div class="lv-plan ${cut ? "warn" : "mut"}">Size: ${E(lotTxt(p.lots))} (${E(p.sizing)})</div>` : ""}
+    ${p.gain_atr && p.gain_atr.x > 0 ? `<div class="lv-plan"><b class="num">${p.gain_atr.x.toFixed(1)}×</b> <span class="mut">gold's 5-min range in profit, ${E(p.gain_atr.band)} by 08:30 NY in 2024–26</span></div>` : ""}
+    ${p.plan ? `<div class="lv-plan mut">Exit: ${E(p.plan)}${p.target != null ? `, target ${E(p.target_how || "")}` : ""}. Closes by <b class="num">${E(p.deadline)}</b> NY (${E(p.deadline_why)}).</div>` : ""}
+    ${p.pending_close ? `<div class="lv-msg down">Close pending at OANDA (${E(p.pending_close)}), retrying every bar</div>` : ""}
+    <div class="lv-acts pd-acts">
       <button class="lv-btn" data-act="chart">Chart</button>
-      <button class="lv-btn" data-act="breakeven" ${beDone ? "disabled" : ""} title="Moves the stop to entry + 0.1R">Lock +0.1R (${E(fmt2(p.symbol)(p.be))})</button>
-      <button class="lv-btn ${k("close") ? "arm" : "danger"}" data-act="close">${k("close") ? "Tap again to close" : "Close"}</button></div>
-    <details data-id="${E(p.id)}"><summary>Bank part, move the stop, add a note</summary>
-      <div class="lv-acts" style="margin-top:8px">${[0.5, 0.25].map(f => `<button class="lv-btn ${k("partial" + f) ? "arm" : ""}" data-act="partial" data-frac="${f}">${k("partial" + f) ? "Tap again to bank " + f * 100 + "%" : "Bank " + f * 100 + "%"}</button>`).join("")}</div>
-      ${[0.5, 0.25].filter(f => k("partial" + f)).map(f => `<div class="lv-preview">${preview(p, f)}</div>`).join("")}
+      <button class="lv-btn" data-act="breakeven" ${beDone ? "disabled" : ""} title="Moves the stop to ${E(f(p.be))}">Lock +0.1R</button>
+      <button class="lv-btn ${k("partial0.5") ? "arm" : ""}" data-act="partial" data-frac="0.5">${k("partial0.5") ? "Tap again" : "Close half"}</button>
+      <button class="lv-btn ${k("close") ? "arm" : "danger"}" data-act="close">${k("close") ? "Tap again" : "Close"}</button></div>
+    ${[0.5, 0.25].filter(x => k("partial" + x)).map(x => `<div class="lv-preview">${preview(p, x)}</div>`).join("")}
+    <details data-id="${E(p.id)}"><summary>Bank a quarter, move the stop, add a note</summary>
+      <div class="lv-acts" style="margin-top:8px"><button class="lv-btn ${k("partial0.25") ? "arm" : ""}" data-act="partial" data-frac="0.25">${k("partial0.25") ? "Tap again to bank 25%" : "Bank 25%"}</button></div>
       <div class="lv-inline"><input data-keep="stop:${E(p.id)}" inputmode="decimal" placeholder="New stop (only toward profit)" aria-label="New stop price"><button class="lv-btn" data-act="stop">Move stop</button></div>
       <div class="lv-inline"><input data-keep="note:${E(p.id)}" placeholder="Note for the journal" aria-label="Trade note" value="${E(p.note || "")}"><button class="lv-btn" data-act="note">Save note</button></div></details>
     <div class="lv-msg" data-msg></div></div>`;
@@ -305,32 +378,27 @@ function checklist(d){
   }
   return `<div class="lv-check">${out.join("")}</div>`;
 }
-function wireDesk(){
-  const el = $("#lv-desk"), msg = (t, ok) => { const m = $("#ctlMsg"); if(m){ m.textContent = t; m.className = "lv-msg " + (ok ? "up" : "down"); } };
-  el.querySelectorAll("[data-go]").forEach(b => b.onclick = () => go(b.dataset.go));
-  el.querySelectorAll("[data-ctl]").forEach(b => b.onclick = async () => {
-    const a = b.dataset.ctl;
-    if(a === "flatten" && !armed.flatten){ armed.flatten = true; renderDesk(); setTimeout(() => { armed.flatten = false; if(page === "desk") renderDesk(); }, 4000); return; }
-    armed.flatten = false;
-    try{ await J("api/control/" + a, {}); msg(a === "flatten" ? "Flatten sent — every position is being closed" : a === "pause" ? "New entries paused" : "Entries resumed", true); }
-    catch(e){ msg(e.message, false); }
-    loadDesk();
+const MSGS = {};                              /* the server's answer to a tap, kept through the next refresh */
+function wireHold(){
+  $("#lv-desk").querySelectorAll("[data-hold]").forEach(b => b.onclick = async () => {
+    const on = b.dataset.hold === "on", m = $("#ctlMsg");
+    try{ await J("api/live/hold", {on, code: on ? "" : ($("#holdCode") || {}).value || ""}); if(document.activeElement) document.activeElement.blur(); PRESS = 0; await loadDesk(); toast(on ? "Live account on hold" : "Hold released, the live account can trade"); }
+    catch(e){ m.textContent = e.message; m.className = "lv-msg down"; }
   });
-  el.querySelectorAll("[data-hold]").forEach(b => b.onclick = async () => {
-    const on = b.dataset.hold === "on";
-    try{ await J("api/live/hold", {on, code: on ? "" : ($("#holdCode") || {}).value || ""}); msg(on ? "Live account on hold" : "Hold released — the live account can trade", true); }
-    catch(e){ msg(e.message, false); }
-    loadDesk();
-  });
+}
+function wireCards(){
+  const el = $("#dk-pos"), redraw = () => { PRESS = 0; if(page === "desk") renderDesk(); };
   el.querySelectorAll(".lv-pos").forEach(card => {
     const id = card.dataset.id, m = card.querySelector("[data-msg]");
-    const say = (t, ok) => { m.textContent = t; m.className = "lv-msg " + (ok ? "up" : "down"); };
+    const put = () => { const x = MSGS[id]; if(x && m){ m.textContent = x.t; m.className = "lv-msg " + (x.ok ? "up" : "down"); } };
+    const say = (t, ok) => { MSGS[id] = {t, ok}; setTimeout(() => { if(MSGS[id] && MSGS[id].t === t) delete MSGS[id]; }, 8000); put(); };
+    put();
     card.querySelectorAll("[data-act]").forEach(b => b.onclick = async () => {
       const act = b.dataset.act, key = id + ":" + act;
       if(act === "chart") return openLiveChart(id);
-      if(act === "close" && !armed[key]){ armed[key] = true; renderDesk(); setTimeout(() => { delete armed[key]; if(page === "desk") renderDesk(); }, 4000); return; }
+      if(act === "close" && !armed[key]){ armed[key] = true; redraw(); setTimeout(() => { delete armed[key]; redraw(); }, 4000); return; }
       const pkey = id + ":partial" + b.dataset.frac;
-      if(act === "partial" && !armed[pkey]){ armed[pkey] = true; renderDesk(); setTimeout(() => { delete armed[pkey]; if(page === "desk") renderDesk(); }, 8000); return; }
+      if(act === "partial" && !armed[pkey]){ armed[pkey] = true; redraw(); setTimeout(() => { delete armed[pkey]; redraw(); }, 8000); return; }
       delete armed[pkey];
       delete armed[key];
       b.disabled = true;
@@ -417,10 +485,12 @@ async function loadRisk(){
   const card = i => {
     const step = i.ceiling <= 0.05 ? 0.0025 : 0.005, usd = i.book ? i.risk_usd : i.usd;
     const fixed = i.lots > 0;
-    const sub = fixed ? `Fixed <b>${fmt(i.lots, 2)} lot</b> per trade: the % below is not used (a lot is still cut to the ${(i.ceiling * 100).toFixed(0)}% ceiling)`
+    const sub = fixed ? `Fixed <b>${fmt(i.lots, 2)} lot</b> ${i.key === "playbook" ? "per gold trade; NDQ trades use the % below" : "per trade; the % below is not used"}. Only the ${(i.ceiling * 100).toFixed(0)}% risk ceiling and the account's total margin limit can cut it.`
       : i.book ? `A full stop-out costs <b>${money(usd, 2)}</b> now${i.capital_frac < 1 ? `, sized on ${Math.round(i.capital_frac * 100)}% of the account` : ""}` : usd != null ? `${money(usd, 2)} at today's balance` : "";
+    const nx = i.next;
     const lotRow = i.lots == null ? "" : `<div class="lv-lots" data-lots>
-        <span class="lv-inline" style="margin:0"><span class="mut" style="font-size:12.5px">Lot size</span>
+        ${nx && nx.cut ? `<div class="lk-cut">${nx.lots > 0 ? `Right now this would trade <b>${fmt(nx.lots, 2)} lot</b>, not ${fmt(nx.want, 2)}` : `Right now this can't trade at all`}: ${E(cutWhy(nx.how))}.</div>` : nx ? `<div class="lk-ok">Right now this would trade the full <b>${fmt(nx.lots, 2)} lot</b>.</div>` : ""}
+        <span class="lv-inline" style="margin:0"><span class="mut" style="font-size:12.5px">${i.key === "playbook" ? "Gold lot size" : "Lot size"}</span>
         <input class="num" data-lot inputmode="decimal" value="${fixed ? i.lots : ""}" placeholder="by risk" aria-label="${E(i.label)} fixed lot size" style="width:84px;text-align:right">
         <button class="lv-btn" data-lotsave>Set lots</button>${fixed ? `<button class="lv-btn" data-lotclear>Size by risk %</button>` : ""}</span>
         <span class="mut" style="font-size:12px">Max ${fmt(i.lots_ceiling, 2)} lot, set on the server</span>
@@ -428,7 +498,7 @@ async function loadRisk(){
         <div class="lv-msg" data-lm></div></div>`;
     const fill = Math.min(100, 100 * i.value / i.ceiling);
     return `<div class="lv-rk${fixed ? " fixed" : ""}" data-key="${E(i.key)}"><div class="rk-top"><div><b>${E(i.label)}</b><div class="mut" style="font-size:12.5px">${sub}</div></div>
-      <div class="rk-v num" data-show>${(i.value * 100).toFixed(2)}%</div></div>
+      <div class="rk-v num" data-show>${fixed && i.key !== "playbook" ? lotTxt(i.lots) : (i.value * 100).toFixed(2) + "%"}</div></div>
       <input type="range" min="${step}" max="${i.ceiling}" step="${step}" value="${Math.min(i.value, i.ceiling)}" aria-label="${E(i.label)}" style="--f:${fill}%">
       <div class="rk-ft"><span class="mut">Ceiling ${(i.ceiling * 100).toFixed(0)}%, set on the server</span>
         <span class="lv-inline" style="margin:0"><input class="num" data-pct inputmode="decimal" value="${(i.value * 100).toFixed(2)}" aria-label="${E(i.label)} in percent" style="width:90px;text-align:right"><button class="lv-btn pri" data-save>Save</button></span></div>

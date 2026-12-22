@@ -539,7 +539,8 @@ def desk_data(ctx) -> dict:
             exit_px = p.last_price - p.side * half_spread(cfg, p.symbol)
             to_stop = round(max(0.0, (exit_px - p.stop) * p.side) * p.open_qty * mult, 2)
         pos.append({"id": p.id, "to_stop_usd": to_stop, "stop_missing": not p.stop, "symbol": p.symbol, "side": "LONG" if p.side > 0 else "SHORT", "strategy": p.strategy,
-                    "qty": p.open_qty, "lots": round(p.open_qty * mult / _lot_units(cfg, p.symbol), 2), "entry": p.entry, "stop": p.stop, "initial_stop": p.initial_stop,
+                    "qty": p.open_qty, "lots": round(p.open_qty * mult / _lot_units(cfg, p.symbol), 2),
+                    "sizing": p.meta.get("sizing"), "avg_entry": p.avg_entry, "mfe_r": round(p.mfe_r or 0, 2), "entry": p.entry, "stop": p.stop, "initial_stop": p.initial_stop,
                     "last": p.last_price, "r_now": _r_now(p), "stage": p.stage, "partial_done": p.partial_done,
                     "opened": p.opened_ts.isoformat() if p.opened_ts is not None else None,
                     "unrealized": round((p.last_price - p.avg_entry) * p.side * p.open_qty * mult, 2) if p.last_price else None,
@@ -698,6 +699,7 @@ def desk_extras(ctx, rows: list[dict], day_pnl: float, loss_cap: float, news: li
         from ..dashboard import posinfo
         r["bias_now"] = posinfo.bias(st, cfg, p)
         r.update(posinfo.money(p, float(cfg["instruments"][p.symbol]["multiplier"]), plan["target"]))
+        r.update(posinfo.pips(cfg, p, plan["target"]))
         decisions.append({"min": plan["deadline_min"], "time": plan["deadline"], "kind": "exit",
                           "text": f"{r['symbol']} {r['side'].lower()}: {plan['deadline_why']}"})
     early = close_minute(now.date())
@@ -727,6 +729,24 @@ def desk_extras(ctx, rows: list[dict], day_pnl: float, loss_cap: float, news: li
             "decisions": decisions}
 
 
+def lot_preview(ctx, key: str) -> dict | None:
+    """What a book's fixed lot would really trade right now (Dec 21 2026): the margin room and, for the gold breakout
+    (its stop is 1% of price), the risk ceiling. Other books' stops are only known at the entry."""
+    from .. import risk_controls as RC
+    from ..agents.trading import book_qty, qty_rules
+    st, cfg = ctx.state, ctx.cfg
+    _, _, sym = RC._lot_at(cfg, key)
+    ic, px, eq = cfg["instruments"].get(sym) or {}, (st.last_prices or {}).get(sym), st.equity
+    if not (px and eq and ic):
+        return None
+    want, k = RC.get_lots(cfg, key), float(ic["multiplier"]) / _lot_units(cfg, sym)
+    step, least = qty_rules(ic)
+    dist = px * 0.01 if key == "gold_breakout" else px * 1e-6          # tiny = "ignore the stop", so only margin can cut
+    qty, how = book_qty(cfg, st, {"lots": want}, ic, sym, px, eq, dist, 0.0, step, True)
+    qty = 0.0 if qty < least else qty
+    return {"lots": round(qty * k, 4), "want": want, "cut": qty * k < want - 1e-9, "how": how}
+
+
 def risk_data(ctx) -> dict:
     """Risk controls + which allowed playbook strategies have a cell in the current playbook (a listed strategy with
     no cell never trades, so the page says so)."""
@@ -734,6 +754,9 @@ def risk_data(ctx) -> dict:
     from ..agents.playbook_trader import cell_allowed
     cfg = ctx.cfg
     out = RC.view(cfg, ctx.state.equity)
+    for row in out["items"]:
+        if row.get("lots"):
+            row["next"] = lot_preview(ctx, row["key"])
     allow = (cfg.get("playbook") or {}).get("account_allow") or {}
     cells = []
     hold = getattr(ctx, "playbook", None)

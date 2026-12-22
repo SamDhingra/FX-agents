@@ -218,7 +218,7 @@ class C10Trader(Agent):
         pos = Position(sym, side, STRATEGY, stop, stop, dist, 99.0, self.now(), jev_source="none", bias_mode="n/a",
                        reason=f"morning {word} held to 13:00: {st['close']:.1f} vs prior close {st['prev_close']:.1f}, "
                               f"{abs(st['close'] - st['open_0930']) / st['atr']:.1f} ATR from 09:30, ER {st['er']:.2f}")
-        pos.meta.update(external_mgmt=True, no_pyramid=True, max_hold=10 ** 6, atr15=round(st["atr"], 2),
+        pos.meta.update(sizing=how, external_mgmt=True, no_pyramid=True, max_hold=10 ** 6, atr15=round(st["atr"], 2),
                         er12=round(st["er"], 3))
         try:
             px = await self.ctx.broker.open(pos, qty, mid)
@@ -236,7 +236,7 @@ class C10Trader(Agent):
                 await place(pos, pos.meta["target"], pos.open_qty, "full")
             except Exception as e:  # noqa: BLE001
                 self.log.warning("%s: resting target not placed: %s", STRATEGY, e)
-        self.ctx.journal.add_signal(rec | {"action": "taken", "why": f"qty {qty}"})
+        self.ctx.journal.add_signal(rec | {"action": "taken", "why": f"qty {qty} ({how})"})
         await self.bus.publish("position_opened", pos)
 
     def account_block(self, sym: str, side: int) -> str:
