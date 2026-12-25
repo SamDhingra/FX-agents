@@ -50,14 +50,31 @@ function strip(d){
     : [b.room_usd < 0 ? "n" : b.room_usd < 0.25 * (d.account.loss_cap || 1) ? "w" : "y",
        b.room_usd < 0 ? `${money(-b.room_usd, 0)} past the daily limit if every stop is hit` : `${money(b.room_usd, 0)} of room if every stop is hit`];
   const state = d.hold ? ["w", "on hold"] : !d.trading_enabled ? ["n", "entries off"] : ["y", "trading"];
-  el.innerHTML = `<b class="env">${E(st.env || "LIVE")}</b>
-    <span class="s-${state[0]}">${state[1]}</span>
-    <span class="s-${qs}" title="Time since the last completed 1-minute candle">prices ${ageTxt(q)} old</span>
-    <span class="s-${ys}" title="Time since the bot last compared its positions with OANDA's">broker checked ${ageTxt(y)} ago</span>
-    <button class="s-${room[0]} lv-link" data-go="desk">${room[1]}</button>
-    ${st.calendar_stale ? `<span class="s-n">holiday calendar expired</span>` : ""}`;
+  /* one slim line (Dec 25 2026): the balance away from the desk, and otherwise only what is wrong */
+  STRIP = d; opsHold(d);
+  const a = d.account, bad = [];
+  if(qs !== "y") bad.push(`<span class="s-${qs}" title="Time since the last completed 1-minute candle">prices ${ageTxt(q)} old</span>`);
+  if(ys !== "y") bad.push(`<span class="s-${ys}" title="Time since the bot last compared its positions with OANDA's">broker checked ${ageTxt(y)} ago</span>`);
+  if(b.unknown || (b.room_usd != null && room[0] !== "y")) bad.push(`<button class="s-${room[0]} lv-link" data-go="desk">${room[1]}</button>`);
+  if(st.calendar_stale) bad.push(`<span class="s-n">holiday calendar expired</span>`);
+  const bal = page === "desk" ? "" : `<div class="sl-bal"><b class="num">${money(a.equity, 2)}</b><span class="num ${cls(a.day_pnl)}">${smoney(a.day_pnl, 2)}</span><span class="mut">today</span></div>`;
+  el.hidden = !bal && !bad.length;
+  el.innerHTML = bal + (bad.length ? `<div class="sl-bad">${bad.join("")}</div>` : "");
   el.querySelectorAll("[data-go]").forEach(x => x.onclick = () => go(x.dataset.go));
 }
+/* Hold lives behind the status button with Pause and Flatten */
+let STRIP = null, HOLD_DRAWN = null;
+function opsHold(d){
+  window.OPS_HOLD = !!d.hold; freshness();
+  const box = $("#opsExtra"); if(!box || HOLD_DRAWN === !!d.hold) return;       // redraw only on a change, so a typed code stays
+  HOLD_DRAWN = !!d.hold;
+  box.innerHTML = d.hold
+    ? `<div class="opsrow"><div><b>Account is on hold</b><small>No new trades until you release it with your authenticator code.</small></div><span class="lv-inline" style="margin:0"><input id="holdCode" inputmode="numeric" autocomplete="one-time-code" placeholder="Authenticator code" aria-label="Authenticator code"><button class="lv-btn pri" data-hold="off">Release</button></span><div class="lv-msg" id="ctlMsg"></div></div>`
+    : `<div class="opsrow"><div><b>Hold account</b><small>Stops new trades until you release it with a code.</small></div><button class="btn" data-hold="on">Hold account</button><div class="lv-msg" id="ctlMsg"></div></div>`;
+  wireHold();
+}
+
+window.OWN_STRIP = true;                                        // this line replaces the shared balance line
 async function pollStrip(){ try{ const d = await J("api/live/desk"); if(page !== "desk") strip(d); }catch(e){} }
 setInterval(() => { if(document.visibilityState === "visible" && page !== "desk") pollStrip(); }, 20000);
 pollStrip();
@@ -86,8 +103,10 @@ $$('[data-p="compare"]').forEach(b => b.dataset.p = "lcompare");
 const mon = [...side.querySelectorAll(".nav-label")].pop();
 mon.insertAdjacentHTML("beforebegin", `<div class="nav-label">LIVE</div><button class="nav" data-p="members"><svg><use href="#i-bot"/></svg>Members</button><button class="nav" data-p="account"><svg><use href="#i-sun"/></svg>Account security</button>`);
 const sheet = $("#moreSheet");
-sheet.insertAdjacentHTML("afterbegin", `<button data-p="risk"><svg><use href="#i-dial"/></svg>Risk</button><button data-p="journal"><svg><use href="#i-list"/></svg>Journal &amp; review</button><button data-p="members"><svg><use href="#i-bot"/></svg>Members</button><button data-p="account"><svg><use href="#i-sun"/></svg>Account security</button>`);
-MORE.push("risk", "journal", "members", "account");
+sheet.insertAdjacentHTML("afterbegin", `<button data-p="lcompare"><svg><use href="#i-cmp"/></svg>Live vs paper</button><button data-p="journal"><svg><use href="#i-list"/></svg>Journal &amp; review</button><button data-p="members"><svg><use href="#i-bot"/></svg>Members</button><button data-p="account"><svg><use href="#i-sun"/></svg>Account security</button>`);
+MORE.push("lcompare", "journal", "members", "account");
+const cmpTab = $('.tabbar [data-p="lcompare"]');
+if(cmpTab){ cmpTab.dataset.p = "risk"; cmpTab.innerHTML = `<svg><use href="#i-dial"/></svg>Risk`; }
 side.querySelectorAll('[data-p="home"]').forEach(b => b.remove());            /* the overview is part of the desk now */
 const homeTab = $('.tabbar [data-p="home"]');
 if(homeTab){ homeTab.dataset.p = "desk"; homeTab.lastChild.textContent = "Desk"; }
@@ -99,6 +118,7 @@ go = function(p){
   if(p === "home") p = "desk";
   _go(p);
   clearInterval(timer); timer = null;
+  if(STRIP) strip(STRIP); else pollStrip();
   if(!PAGES[p]) return;
   const load = {desk: loadDesk, risk: loadRisk, journal: loadJournal, lcompare: loadCompare, members: loadMembers, account: loadAccount}[p];
   load();
@@ -227,17 +247,14 @@ function renderDesk(){
   const realized = done ? done.reduce((s, t) => s + (t.realized || 0), 0) : null;
   const state = d.hold ? ["hold", "On hold", "No new trades until you release it."]
     : !d.trading_enabled ? ["halt", "Entries off", d.halt_reason || "paused"] : ["on", "Trading", `Up to ${a.max_open} trades, flat at ${d.flatten_at}`];
-  const hold = d.hold ? `<span class="dk-hold"><input id="holdCode" inputmode="numeric" autocomplete="one-time-code" placeholder="Authenticator code" aria-label="Authenticator code"><button class="lv-btn pri" data-hold="off">Release</button></span>`
-    : `<button class="lv-btn" data-hold="on">Hold account</button>`;
   /* 1 · the account in one glance */
   const acct = $("#dk-acct"); acct.className = `lv-card lv-cockpit dk-acct st-${state[0]}`;
-  if(slot("acct", `<div class="ak-l"><div class="ak-st"><span class="ck-state"><i></i>${state[1]}</span><span class="mut">${E(state[2])}</span></div>
+  if(slot("acct", `<div class="ak-l">${state[0] === "on" ? "" : `<div class="ak-st"><span class="ck-state"><i></i>${state[1]}</span><span class="mut">${E(state[2])}</span>${d.hold ? `<button class="lv-btn pri" data-ops>Release</button>` : ""}</div>`}
       <div class="big num">${money(a.equity, 2)}</div>
       <div class="num ck-day ${cls(a.day_pnl)}">${smoney(a.day_pnl, 2)} <span class="mut">today${a.day_start ? `, ${dayPct >= 0 ? "+" : "−"}${Math.abs(dayPct * 100).toFixed(2)}%` : ""}</span></div></div>
     <div class="ak-k"><div><span>Open P&amp;L</span><b class="num ${cls(openPnl)}">${pos.length ? smoney(openPnl, 2) : "$0"}</b><em>${pos.length ? pos.length + (pos.length > 1 ? " trades" : " trade") + " open" : "nothing open"}</em></div>
       <div><span>Closed today</span><b class="num ${cls(realized)}">${realized == null ? "…" : smoney(realized, 2)}</b><em>${done == null ? "" : done.length + (done.length === 1 ? " trade" : " trades")}</em></div>
-      <div><span>If every stop is hit</span><b class="num ${b.to_stop_usd ? "down" : ""}">${b.unknown ? "unknown" : b.to_stop_usd ? "−" + money(b.to_stop_usd, 2) : "$0"}</b><em>${b.unknown ? "a stop is missing" : "from the price now"}</em></div></div>
-    <div class="ak-c">${hold}<div class="lv-msg" id="ctlMsg"></div></div>`)) wireHold();
+      <div><span>If every stop is hit</span><b class="num ${b.to_stop_usd ? "down" : ""}">${b.unknown ? "unknown" : b.to_stop_usd ? "−" + money(b.to_stop_usd, 2) : "$0"}</b><em>${b.unknown ? "a stop is missing" : "from the price now"}</em></div></div>`)){ const r = acct.querySelector("[data-ops]"); if(r) r.onclick = () => $("#opsBtn").click(); }
   /* 2 · trades: the row is the summary, a tap opens everything about it in place */
   if(!FIRST_OPEN){ FIRST_OPEN = true; if(pos.length === 1) LV_OPEN.add(pos[0].id); }
   const warn = p => (p.hazards || []).find(h => h.level === "n");
@@ -380,9 +397,10 @@ function checklist(d){
 }
 const MSGS = {};                              /* the server's answer to a tap, kept through the next refresh */
 function wireHold(){
-  $("#lv-desk").querySelectorAll("[data-hold]").forEach(b => b.onclick = async () => {
+  $("#opsSheet").querySelectorAll("[data-hold]").forEach(b => b.onclick = async () => {
     const on = b.dataset.hold === "on", m = $("#ctlMsg");
-    try{ await J("api/live/hold", {on, code: on ? "" : ($("#holdCode") || {}).value || ""}); if(document.activeElement) document.activeElement.blur(); PRESS = 0; await loadDesk(); toast(on ? "Live account on hold" : "Hold released, the live account can trade"); }
+    try{ await J("api/live/hold", {on, code: on ? "" : ($("#holdCode") || {}).value || ""}); if(document.activeElement) document.activeElement.blur(); PRESS = 0; $("#opsSheet").close();
+      if(page === "desk") await loadDesk(); else await pollStrip(); toast(on ? "Live account on hold" : "Hold released, the live account can trade"); }
     catch(e){ m.textContent = e.message; m.className = "lv-msg down"; }
   });
 }
@@ -482,6 +500,7 @@ openTrade = function(t){
 async function loadRisk(){
   try{ RISK = await J("api/live/risk"); RISK._t = Date.now(); }catch(e){ $("#lv-risk").innerHTML = `<div class="lv-card">${E(e.message)}</div>`; return; }
   const r = RISK, books = r.items.filter(i => i.book), lim = r.items.filter(i => !i.book);
+  const open = new Set([...$("#lv-risk").querySelectorAll("details.lv-rk[open]")].map(x => x.dataset.key));   // stays open after a save
   const card = i => {
     const step = i.ceiling <= 0.05 ? 0.0025 : 0.005, usd = i.book ? i.risk_usd : i.usd;
     const fixed = i.lots > 0;
@@ -497,23 +516,26 @@ async function loadRisk(){
         <div class="lv-inline" data-lotcoderow hidden><input data-lotcode inputmode="numeric" autocomplete="one-time-code" placeholder="Authenticator code to raise"><button class="lv-btn pri" data-lotconfirm>Confirm</button></div>
         <div class="lv-msg" data-lm></div></div>`;
     const fill = Math.min(100, 100 * i.value / i.ceiling);
-    return `<div class="lv-rk${fixed ? " fixed" : ""}" data-key="${E(i.key)}"><div class="rk-top"><div><b>${E(i.label)}</b><div class="mut" style="font-size:12.5px">${sub}</div></div>
-      <div class="rk-v num" data-show>${fixed && i.key !== "playbook" ? lotTxt(i.lots) : (i.value * 100).toFixed(2) + "%"}</div></div>
+    const short = nx && nx.cut ? `<small class="down">${nx.lots > 0 ? `Would trade ${fmt(nx.lots, 2)} lot now` : "Can't trade right now"}</small>`
+      : `<small class="mut">${fixed ? (i.key === "playbook" ? `Gold fixed at ${fmt(i.lots, 2)} lot` : "Fixed lot") : usd != null ? `${money(usd, 2)} at a full stop` : ""}</small>`;
+    return `<details class="lv-rk${fixed ? " fixed" : ""}" data-key="${E(i.key)}"${open.has(i.key) ? " open" : ""}><summary class="rk-top"><span><b>${E(i.label)}</b>${short}</span>
+      <span class="rk-v num" data-show>${fixed && i.key !== "playbook" ? lotTxt(i.lots) : (i.value * 100).toFixed(2) + "%"}</span></summary>
+      ${lotRow}<p class="mut" style="font-size:12.5px;margin:10px 0 4px">${sub}</p>
       <input type="range" min="${step}" max="${i.ceiling}" step="${step}" value="${Math.min(i.value, i.ceiling)}" aria-label="${E(i.label)}" style="--f:${fill}%">
       <div class="rk-ft"><span class="mut">Ceiling ${(i.ceiling * 100).toFixed(0)}%, set on the server</span>
         <span class="lv-inline" style="margin:0"><input class="num" data-pct inputmode="decimal" value="${(i.value * 100).toFixed(2)}" aria-label="${E(i.label)} in percent" style="width:90px;text-align:right"><button class="lv-btn pri" data-save>Save</button></span></div>
       <div class="lv-inline" data-coderow hidden><input data-code inputmode="numeric" autocomplete="one-time-code" placeholder="Authenticator code to raise"><button class="lv-btn pri" data-confirm>Confirm</button></div>
-      <div class="lv-msg" data-m></div>${lotRow}</div>`;
+      <div class="lv-msg" data-m></div></details>`;
   };
   const chips = (r.strategies || []).map(s => `<span class="lv-chip ${s.cells.length ? "on" : "off"}" title="${E(s.cells.join(", ") || "no cell in the live playbook: it won't trade")}">${E(symName(s.symbol))} ${E(s.setup)}${s.tf !== "any" ? " " + E(s.tf.replace("min", "m")) : ""}${s.cells.length ? "" : " · not trading"}</span>`).join("");
   let D = null; try{ D = await J("api/live/desk"); }catch(e){}
-  $("#lv-risk").innerHTML = simCards(D) + `<div class="lv-card s7"><h3>Risk per trade <span class="sp"></span><span class="mut num" style="font-weight:500;font-size:12px">balance ${money(r.equity, 2)}</span></h3>
+  $("#lv-risk").innerHTML = `<div class="lv-card s7"><h3>Lot size and risk per trade <span class="sp"></span><span class="mut num" style="font-weight:500;font-size:12px">balance ${money(r.equity, 2)}</span></h3>
       <p class="mut" style="font-size:12.5px;margin:-4px 0 4px">Applies to the next trade. Raising needs your authenticator code; lowering doesn't.</p>${books.map(card).join("")}</div>
     <div class="s5 lv-stack"><div class="lv-card"><h3>Account limits</h3>${lim.map(card).join("")}</div>
       <div class="lv-card"><h3>Playbook strategies on this account</h3><div class="lv-tags">${chips || `<span class="mut">No list: every playbook cell trades.</span>`}</div>
         <div class="mut" style="font-size:12px;margin-top:10px">Rule books: ${(r.rules || []).map(b => `${E(b.label)} <b class="${b.on ? "up" : "down"}">${b.on ? "on" : "off"}</b>`).join(" · ")}</div></div>
       <div class="lv-card"><h3>Recent changes</h3><div class="lv-list">${(r.history || []).slice().reverse().slice(0, 10).map(h => `<div class="lv-row"><span class="num mut">${new Date(h.ts * 1000).toLocaleDateString([], {month:"short", day:"numeric"})}</span>
-        <span class="grow">${E((r.items.find(i => i.key === h.key) || {}).label || h.key)}: ${h.kind === "lots" ? `lots ${h.old ? fmt(h.old, 2) : "by risk"} → <b>${h.new ? fmt(h.new, 2) : "by risk"}</b>` : `${(h.old * 100).toFixed(2)}% → <b>${(h.new * 100).toFixed(2)}%</b>`}</span><span class="mut">${E(h.by)}</span></div>`).join("") || `<div class="mut">No changes yet.</div>`}</div></div></div>`;
+        <span class="grow">${E((r.items.find(i => i.key === h.key) || {}).label || h.key)}: ${h.kind === "lots" ? `lots ${h.old ? fmt(h.old, 2) : "by risk"} → <b>${h.new ? fmt(h.new, 2) : "by risk"}</b>` : `${(h.old * 100).toFixed(2)}% → <b>${(h.new * 100).toFixed(2)}%</b>`}</span><span class="mut">${E(h.by)}</span></div>`).join("") || `<div class="mut">No changes yet.</div>`}</div></div></div>` + simCards(D);
   wireSim(D);
   $("#lv-risk").querySelectorAll(".lv-rk").forEach(el => {
     const rg = el.querySelector("input[type=range]"), box = el.querySelector("[data-pct]"), show = el.querySelector("[data-show]"), m = el.querySelector("[data-m]");

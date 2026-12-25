@@ -258,7 +258,7 @@ body.fxlive .top{box-shadow:inset 0 3px 0 var(--live)}
 .ak-k span{font-size:12px;color:var(--muted)}.ak-k b{font-size:clamp(16px,2.2vw,22px);font-weight:700;letter-spacing:-.02em;white-space:nowrap}.ak-k em{font-style:normal;font-size:12px;color:var(--muted)}
 .ak-c{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.ak-c .lv-msg{margin:0;min-height:0}.ak-c .lv-msg:empty{display:none}
 .dk-hold{display:flex;gap:8px;flex:1;min-width:0}.dk-hold input{flex:1;min-width:0;max-width:240px;padding:9px 11px;border-radius:10px;border:1px solid var(--line-2);background:var(--card);color:var(--text);font:inherit;font-size:16px}
-@media (min-width:900px){.dk-acct{grid-template-columns:minmax(230px,.9fr) 1.7fr auto}.ak-k{border-top:0;padding-top:0}.dk-hold{max-width:330px}}
+@media (min-width:900px){.dk-acct{grid-template-columns:minmax(230px,.9fr) 1.7fr}.ak-k{border-top:0;padding-top:0}.dk-hold{max-width:330px}}
 @media (max-width:480px){.ak-k>div{padding:0 9px}.ak-k span,.ak-k em{font-size:11.5px}}
 /* trade detail */
 .dk-pos .lv-link{font-size:13px}
@@ -291,3 +291,18 @@ body.fxlive .top{box-shadow:inset 0 3px 0 var(--live)}
 .dl-next .grow{white-space:normal}
 .lv-strip{margin-bottom:14px}
 @media (max-width:480px){.dk-pos .vt-bi{font-size:0}}
+
+/* Dec 25 2026: the status line is one slim row; risk rows open to edit */
+.lv-strip{margin:0 0 12px;padding:0;border:0;background:none;gap:4px 14px}
+.lv-strip[hidden]{display:none}
+.lv-strip .sl-bal{display:flex;align-items:baseline;gap:8px}.lv-strip .sl-bal span::before{content:none}.lv-strip .sl-bal span{min-height:0}.lv-strip .sl-bal b{font-size:16px}
+.lv-strip .sl-bad{display:flex;flex-wrap:wrap;gap:4px 14px;width:100%;padding:6px 12px;border:1px solid var(--line-2,var(--line));border-radius:12px;background:var(--card)}
+details.lv-rk>summary{display:flex;align-items:center;justify-content:space-between;gap:12px;cursor:pointer;list-style:none;min-height:44px}
+details.lv-rk>summary::-webkit-details-marker{display:none}
+details.lv-rk>summary>span:first-child{min-width:0;flex:1}
+details.lv-rk>summary b{display:block}details.lv-rk>summary small{display:block;font-size:12.5px}
+details.lv-rk>summary::after{content:"";width:7px;height:7px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:rotate(45deg);flex:none;margin-bottom:4px}
+details.lv-rk[open]>summary::after{transform:rotate(225deg);margin-bottom:-4px}
+details.lv-rk>.lv-lots{margin-top:8px}
+#opsSheet .lv-msg{width:100%;margin:0}#opsSheet .lv-msg:empty{display:none}#opsSheet input{width:170px}
+@media (max-width:760px){html:root body .top #mode{display:none}}
