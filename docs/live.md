@@ -23,11 +23,11 @@ The owner sees the full dashboard, the same one as practice, with the live pages
 - **Live desk:**
   - The cockpit: balance, today's money, and the day gauge. The gauge shows today's P&L, the open risk if every stop
     is hit, and the halt line.
-  - Pause / Hold / Flatten.
+  - Pause, Hold and Flatten open from the status button at the top of every page (Dec 25 2026).
   - Open trades with a price rail (stop, entry, now, target), Chart, Stop to break-even and Close. Partial closes,
     stop moves and notes fold away under each trade.
   - The pre-trade checklist, the books trading the account, what the bot saw, and markets.
-- **Risk:** risk per trade for each book and the account limits. Raising needs an authenticator code. Each rule book
+- **Risk** (its own tab on phones; Live vs paper is under More): each book is one line that opens to edit. Risk per trade for each book and the account limits. Raising needs an authenticator code. Each rule book
   can also trade a fixed **lot size** instead (gold breakout and gold H1 trend start at 0.03 lot = 3 oz, Dec 16 2026);
   a new or larger lot needs the code, a fixed lot is cut only by the book's risk ceiling and the total margin limit (the page shows what it would really
   trade now, and why), playbook gold trades can have a fixed lot too (Dec 21 2026), and
@@ -46,11 +46,11 @@ exit. Candles older than the bot's memory come from OANDA's history.
 - paper books keep trading.
 
 To release it, either:
-- press **Release — start trading** on the Live desk and enter your authenticator code, or
+- tap the status button, enter your authenticator code and press **Release**, or
 - run `./fx.sh live release` on the server.
 
 To put the hold back, either:
-- press **Put the live account on hold** on the desk, or
+- tap the status button and press **Hold account**, or
 - run `./fx.sh live hold`.
 
 ## Promoting code to live

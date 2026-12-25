@@ -1491,8 +1491,7 @@ html body{font-size:13.5px}
       <span class="chip num" id="clock">— NY</span>
       <div class="page-actions">
         <button class="bookbtn" id="bookBtn" hidden aria-haspopup="listbox" aria-expanded="false"><i class="bd"></i><span class="bn" id="bookName">Account</span><span class="bk" id="bookKind">account</span><svg><use href="#i-right"/></svg></button>
-        <button class="btn" id="pause" disabled title="Pause new entries"><svg><use href="#i-pause"/></svg><span>Pause entries</span></button>
-        <button class="btn red" id="flatten" disabled>Flatten all</button>
+        <button class="statusbtn s-w" id="opsBtn" type="button" aria-haspopup="dialog" title="Trading controls"><i></i><span id="opsLabel">Checking</span></button>
       </div>
       <button class="btn hide-m" id="askTop" type="button" title="Ask the bot about its own records"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg><span>Ask</span></button>
       <button class="btn appearance-trigger" id="appearance" aria-label="Customize appearance" aria-haspopup="dialog"><span class="accent-dot"></span><span class="appearance-label">Appearance</span></button>
@@ -1500,6 +1499,7 @@ html body{font-size:13.5px}
       <button class="btn icon only-m" id="appearance2" type="button" aria-label="Appearance" title="Appearance"><svg><use href="#i-sun"/></svg></button>
     </header>
     <div class="connection-banner" id="connectionBanner" role="status" hidden></div>
+    <div class="slim" id="slim" hidden></div>
 
     <div class="shbar" id="shbar"><span id="shtext">Paper book: virtual fills, no orders are sent</span></div>
 
@@ -1794,6 +1794,13 @@ html body{font-size:13.5px}
   <div class="asklog" id="askLog" aria-live="polite"></div><div class="askideas" id="askIdeas"></div>
   <form class="askform" id="askForm"><input id="askIn" maxlength="500" autocomplete="off" placeholder="e.g. Why didn't you trade gold at 9:30?" aria-label="Your question"><button class="btn" id="askGo" type="submit">Ask</button></form></dialog>
 <dialog id="recapDialog" aria-label="Evening recap"><div class="askhead"><button class="btn dlgback only-m" type="button" data-dlgback>‹ Back</button><h2 style="font-size:16px;margin:0">Evening recap</h2><span class="sp" style="flex:1"></span><button class="btn icon" id="recapClose" type="button" aria-label="Close">×</button></div><div id="rcBody"></div></dialog>
+<dialog id="opsSheet" aria-labelledby="opsTitle">
+  <div class="opshead"><h2 id="opsTitle">Trading controls</h2><button class="btn icon" id="opsClose" type="button" aria-label="Close">×</button></div>
+  <p class="opsnote" id="opsNote"></p>
+  <div class="opsrow"><div><b>Pause entries</b><small>No new trades. Open trades stay managed.</small></div><button class="btn" id="pause" disabled><svg><use href="#i-pause"/></svg><span>Pause entries</span></button></div>
+  <div id="opsExtra"></div>
+  <div class="opsrow"><div><b>Flatten all</b><small>Closes every open trade now and pauses entries. Asks you to confirm.</small></div><button class="btn red" id="flatten" disabled>Flatten all</button></div>
+</dialog>
 <div class="toasts" id="toasts" role="status" aria-live="polite"></div>
 <div class="hmtip" id="hmtip"></div>
 <dialog id="appearanceDialog" aria-labelledby="appearanceTitle">
@@ -2588,7 +2595,7 @@ function renderResearch(){
   const el = $("#pbBody");
   if(!RS || !RS.ready){
     $("#pbSym").innerHTML = ""; $("#pbMeta").textContent = "";
-    el.innerHTML = `<div class="card"><div class="empty">No research yet. On the server: <code>docker compose exec fxagents python run_research.py</code> (≈5 minutes), or wait for the weekly refresh after the history cache updates.</div></div>`;
+    el.innerHTML = `<div class="card"><div class="empty">No playbook research yet. It appears here after the next weekly refresh.</div></div>`;
     return;
   }
   const ORD = ["XAUUSD","NDQ","US30","US2000","SPX"], ks = Object.keys(RS.instruments);
@@ -2924,7 +2931,20 @@ function freshness(){
   $("#confirmFlatten").disabled=!fresh||!S||controlPending||BOOK!=="live";
   if(!fresh){$("#status").className="chip";$("#status").textContent="Status unverified";}
   else if(S){$("#status").className="chip "+(S.trading_enabled?"live":"halt");$("#status").textContent=S.trading_enabled?"Entries enabled":"Entries paused";}
+  opsPaint(fresh);
 }
+/* the one status button (Dec 25 2026): what the bot is doing, and a tap for Pause / Hold / Flatten */
+function opsPaint(fresh){
+  const [tone,text] = !fresh||!S ? ["w","Checking"] : window.OPS_HOLD && BOOK==="live" ? ["w","On hold"] : S.trading_enabled ? ["y","Trading"] : ["n","Paused"];
+  $("#opsBtn").className="statusbtn s-"+tone; $("#opsLabel").textContent=text;
+  $("#opsNote").textContent=!S?"Waiting for the account.":!fresh?"Updates are interrupted, so controls are off until the connection is back.":$("#contextNote").textContent;
+  const sl=$("#slim"), show=!!S&&page!=="home"&&!window.OWN_STRIP;       // the balance, on the pages that don't already show it
+  sl.hidden=!show;
+  if(show){ const h=`<b class="num">${money(S.equity,2)}</b><span class="num ${cls(S.day_pnl)}">${smoney(S.day_pnl,2)}</span><span class="mut">today</span>`; if(sl._h!==h) sl.innerHTML=sl._h=h; }
+}
+$("#opsBtn").onclick=()=>{ if(!$("#opsSheet").open) $("#opsSheet").showModal(); };      // short, so a modal is fine on phones too
+$("#opsClose").onclick=()=>$("#opsSheet").close();
+$("#opsSheet").addEventListener("click",e=>{ if(e.target===$("#opsSheet")) $("#opsSheet").close(); });
 function receive(s){
   if(s.book && s.book !== BOOK){
     if(BOOK!=="live" && !(s.shadow?.books||[s.shadow?.mode]).includes(BOOK)) setBook("live");
@@ -2981,13 +3001,13 @@ async function control(a){
   }catch(e){toast(e.name==="TimeoutError"?"Request timed out. Check current positions before retrying.":e.message||"Connection failed. Verify account state before retrying.");}
   finally{controlPending=false;freshness();}
 }
-$("#pause").onclick = () => control(S && S.trading_enabled ? "pause" : "resume");
+$("#pause").onclick = () => { $("#opsSheet").close(); control(S && S.trading_enabled ? "pause" : "resume"); };
 $("#flatten").onclick = () => {
   if(!S||$("#flatten").disabled) return;
   const environment={sim:"simulation",paper:"practice account",live:"live money account"}[S.mode]||S.mode;
   $("#controlDescription").textContent=`This sends a flatten request for all ${S.positions.length} open position${S.positions.length===1?"":"s"} in your ${environment}. Execution prices can differ from displayed prices.`;
   $("#controlNote").textContent="Flatten pauses new entries and requests closure of every open position. Resume entries only when you are ready.";
-  $("#controlDialog").showModal();
+  $("#opsSheet").close(); $("#controlDialog").showModal();
 };
 $("#controlDialog").addEventListener("close",()=>{if($("#controlDialog").returnValue==="confirm") control("flatten")});
 function connect(){
@@ -5070,8 +5090,8 @@ function statStrip(st, scope){
     + k("Expectancy", st.exp == null ? "—" : sR(st.exp), cls(st.exp), "average R per trade")
     + k("Win rate", st.trades ? Math.round(st.wins / st.trades * 100) + "%" : "—", "", st.wins + " winners")
     + k("Green / red days", `${st.green} / ${st.red}`, "", st.green + st.red ? Math.round(st.green / (st.green + st.red) * 100) + "% green" : "no trading days")
-    + k("Best day", st.best ? smoney(st.best[1].pnl) : "—", "up", st.best ? md(st.best[0]) : "")
-    + k("Worst day", st.worst ? smoney(st.worst[1].pnl) : "—", "down", st.worst ? md(st.worst[0]) : "")
+    + k("Best day", st.best ? smoney(st.best[1].pnl) : "—", st.best ? cls(st.best[1].pnl) : "", st.best ? md(st.best[0]) : "")
+    + k("Worst day", st.worst ? smoney(st.worst[1].pnl) : "—", st.worst ? cls(st.worst[1].pnl) : "", st.worst ? md(st.worst[0]) : "")
     + k("Max drawdown", st.dd ? "−" + money(st.dd, 0) : "$0", st.dd ? "down" : "", sR(-st.ddR, 1) + " peak to trough");
 }
 
@@ -5233,7 +5253,7 @@ renderTrades = function(){
 };
 if(page === "calendar") renderCalendar();
 if(page === "trades") renderTrades();
-$("#uiBuild") && ($("#uiBuild").textContent = "UI build 2026-10-22.v10.2");
+$("#uiBuild") && ($("#uiBuild").textContent = "UI build 2026-12-25");
 
 /* v10b: the overview's KPI cards (static markup, so the equity count-up keeps animating) */
 hero = function(s){
@@ -5944,6 +5964,35 @@ window.VT = (() => {
   .tabbar,[data-surface="glass"] .tabbar,:root[data-skin="volt"] .tabbar{backdrop-filter:none!important;-webkit-backdrop-filter:none!important;
     background:var(--card)!important;bottom:calc(10px + env(safe-area-inset-bottom) + var(--vv-gap, 0px))!important;will-change:bottom}
 }
+
+/* ── Dec 25 2026: slim header, one status button, Ask in the header, clipped figures ── */
+.statusbtn{display:inline-flex;align-items:center;gap:8px;min-height:36px;padding:6px 14px 6px 12px;border-radius:999px;border:1px solid var(--line-2,var(--line));background:var(--card);color:var(--text);font:inherit;font-size:13px;font-weight:650;cursor:pointer;white-space:nowrap}
+.statusbtn i{width:8px;height:8px;border-radius:50%;background:var(--warn)}
+.statusbtn.s-y i{background:var(--up)}.statusbtn.s-n i{background:var(--down)}
+.statusbtn.s-n,.statusbtn.s-w{border-color:currentColor}.statusbtn.s-n{color:var(--down)}.statusbtn.s-w{color:var(--warn)}
+html:root body #status,html:root body #contextNote,html:root body .askfab{display:none!important}
+.slim{display:flex;align-items:baseline;gap:8px;margin:0 0 12px;font-size:13px}.slim[hidden]{display:none}.slim b{font-size:16px}
+#opsSheet{width:min(440px,calc(100vw - 24px));padding:18px;border:1px solid var(--line-2,var(--line));border-radius:18px;background:var(--card);color:var(--text)}
+#opsSheet{margin:auto}
+#opsSheet::backdrop{background:rgb(5 8 15 / .6)}
+.opshead{display:flex;align-items:center;justify-content:space-between;gap:10px}.opshead h2{margin:0;font-size:18px}
+.opsnote{margin:4px 0 6px;font-size:12.5px;color:var(--muted)}
+.opsrow{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:14px 0;border-top:1px solid var(--line);flex-wrap:wrap}
+.opsrow>div{flex:1 1 180px;min-width:0}.opsrow b{display:block;font-size:14px}.opsrow small{display:block;font-size:12.5px;color:var(--muted);line-height:1.5}
+.opsrow .btn{min-height:44px;justify-content:center;min-width:128px}
+:root .ag-health .kc>b{font-size:17px!important;white-space:normal;line-height:1.25}
+.kstrip b{white-space:normal}
+@media (max-width:760px){
+  html:root body .top{flex-wrap:nowrap!important;gap:8px;row-gap:0;min-height:0}
+  html:root body .top .ttl{flex:1 1 0;width:auto;min-width:0} html:root body .top #title{font-size:20px}
+  html:root body .top .sp{display:none}
+  html:root body .top .tchips{order:0;flex:0 0 auto;flex-basis:auto;margin:0;flex-wrap:nowrap}
+  html:root body .top .page-actions{margin:0!important;padding:0!important;width:auto!important;flex:0 0 auto!important;order:9}
+  html:root body .top #clock,html:root body .top #connection,html:root body .top .bookbtn,html:root body .top #theme,html:root body .top #appearance{display:none!important}
+  html:root body .top #askTop{display:inline-flex!important;padding:0;width:36px;min-width:36px;min-height:36px;justify-content:center}
+  html:root body .top #askTop span{display:none} html:root body .top #askTop svg{width:18px;height:18px}
+}
+@media (max-width:420px){ html:root body .top #appearance2{display:none!important} }
 </style>
 <script>
 (function(){
