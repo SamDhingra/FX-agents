@@ -98,24 +98,25 @@ if(sprite) sprite.insertAdjacentHTML("afterend", `<symbol id="i-dial" viewBox="0
 const side = $("aside");
 const firstLabel = side.querySelector(".nav-label");
 firstLabel.insertAdjacentHTML("afterend", `<button class="nav" data-p="desk"><svg><use href="#i-target"/></svg>Live desk</button><button class="nav" data-p="risk"><svg><use href="#i-dial"/></svg>Risk</button>`);
-side.querySelector('[data-p="trades"]').insertAdjacentHTML("afterend", `<button class="nav" data-p="journal"><svg><use href="#i-list"/></svg>Journal &amp; review</button>`);
+HIST.splice(0, HIST.length, ["calendar", "Calendar"], ["trades", "Trades"], ["journal", "Review"], ["lcompare", "Live vs paper"]);
 $$('[data-p="compare"]').forEach(b => b.dataset.p = "lcompare");
 const mon = [...side.querySelectorAll(".nav-label")].pop();
 mon.insertAdjacentHTML("beforebegin", `<div class="nav-label">LIVE</div><button class="nav" data-p="members"><svg><use href="#i-bot"/></svg>Members</button><button class="nav" data-p="account"><svg><use href="#i-sun"/></svg>Account security</button>`);
 const sheet = $("#moreSheet");
-sheet.insertAdjacentHTML("afterbegin", `<button data-p="lcompare"><svg><use href="#i-cmp"/></svg>Live vs paper</button><button data-p="journal"><svg><use href="#i-list"/></svg>Journal &amp; review</button><button data-p="members"><svg><use href="#i-bot"/></svg>Members</button><button data-p="account"><svg><use href="#i-sun"/></svg>Account security</button>`);
-MORE.push("lcompare", "journal", "members", "account");
-const cmpTab = $('.tabbar [data-p="lcompare"]');
-if(cmpTab){ cmpTab.dataset.p = "risk"; cmpTab.innerHTML = `<svg><use href="#i-dial"/></svg>Risk`; }
+sheet.insertAdjacentHTML("afterbegin", `<button data-p="analysis"><svg><use href="#i-ana"/></svg>Analysis</button><button data-p="members"><svg><use href="#i-bot"/></svg>Members</button><button data-p="account"><svg><use href="#i-sun"/></svg>Account security</button>`);
+MORE.push("analysis", "members", "account");
+const anTab = $('.tabbar [data-p="analysis"]');            /* Desk, History, Risk, Markets, More */
+if(anTab){ anTab.dataset.p = "risk"; anTab.innerHTML = `<svg><use href="#i-dial"/></svg>Risk`; $('.tabbar [data-p="history"]').after(anTab); }
 side.querySelectorAll('[data-p="home"]').forEach(b => b.remove());            /* the overview is part of the desk now */
 const homeTab = $('.tabbar [data-p="home"]');
 if(homeTab){ homeTab.dataset.p = "desk"; homeTab.lastChild.textContent = "Desk"; }
-$$('[data-p="desk"],[data-p="risk"],[data-p="journal"],[data-p="members"],[data-p="account"],[data-p="lcompare"]').forEach(b => b.onclick = () => go(b.dataset.p));
+$$('[data-p="desk"],[data-p="risk"],[data-p="members"],[data-p="account"],#moreSheet [data-p="analysis"]').forEach(b => b.onclick = () => go(b.dataset.p));
 
 let timer = null;
 const _go = go;
 go = function(p){
   if(p === "home") p = "desk";
+  if(p === "history") p = histLast();
   _go(p);
   clearInterval(timer); timer = null;
   if(STRIP) strip(STRIP); else pollStrip();
@@ -158,7 +159,7 @@ function gauge(d){
     const unk = d.buffer && d.buffer.unknown;
     return `<div class="ck-vg">${voltGauge(Math.max(0, -atStops) / cap, unk ? {label:"Limit used at stops", status:"n", statusText:"A stop is missing"} : {label:"Limit used at stops"})}
       <div class="vrows"><div><span>Daily loss limit</span><b>${money(cap, 2)}</b></div><div><span>Day P&amp;L at stops</span><b class="${cls(atStops)}">${smoney(atStops, 2)}</b></div>
-      <div class="tot"><span>Room at stops</span><b class="${room < 0 ? "down" : "acc"}">${smoney(room, 2)}</b></div></div></div>`;
+      <div class="tot"><span>Room at stops</span><b class="${room < 0 ? "down" : ""}">${smoney(room, 2)}</b></div></div></div>`;
   }
   // loss from the current price to each stop (day P&L already holds the open P&L) — the server's figure
   const open = d.buffer ? d.buffer.to_stop_usd : d.positions.reduce((s, p) => s + (p.to_stop_usd != null ? p.to_stop_usd : (p.risk_usd || 0)), 0);
@@ -189,6 +190,7 @@ function buildDesk(){
        <div class="dk-perf" id="dkPerf"></div><div class="dk-mkt" id="dkMkt"></div></div>
      <div class="dk-col dk-b">${["limit", "check", "books", "saw"].map(k => `<div class="lv-card dk-${k}" id="dk-${k}"></div>`).join("")}</div>`;
   const mv = (sel, to) => { const n = $(sel); if(n) $(to).appendChild(n); };
+  $("#lv-desk").before($("#lookHost"));
   mv("#newsBanner", "#dkNews"); mv("#hero", "#dkPerf"); mv("#p-home .market-card", "#dkMkt");
 }
 /* the overview's own painters, now that its cards live on the desk */
@@ -261,6 +263,7 @@ function renderDesk(){
   const emptyTxt = `<div class="vt-empty">${d.hold ? "Nothing open. Release the hold when you're ready to trade." : "Nothing open. New trades appear here the moment they fill."}</div>`;
   const keep = {}, det = [...el.querySelectorAll("#dk-pos details[open]")].map(x => x.dataset.id);
   el.querySelectorAll("#dk-pos input[data-keep]").forEach(i => keep[i.dataset.keep] = i.value);
+  if(LV_TAB === "open") VT.pickOne(LV_OPEN, pos.map(p => p.id));
   const rows = LV_TAB === "open"
     ? (pos.length ? VT.cols(false) + pos.map(p => VT.row({id:p.id, symbol:p.symbol, side:p.side, strategy:p.strategy, label:symName(p.symbol),
         sub:`${stratLabel(p.strategy)}, ${lotTxt(p.lots)}${warn(p) ? " · ⚠ " + warn(p).text : ""}`, entry:p.entry, mark:p.last, spark:p.spark,
@@ -272,6 +275,7 @@ function renderDesk(){
     det.forEach(id => { const x = el.querySelector(`#dk-pos details[data-id="${CSS.escape(id)}"]`); if(x) x.open = true; });
     wirePos();
   }
+  VT.split($("#dk-pos"), LV_TAB === "open" ? pos.length : 0); VT.paint();
   /* 3 · how much of today's limit is spoken for */
   slot("limit", `<h3>Daily limit <span class="sp"></span><button class="lv-link" data-go="risk">Risk</button></h3>${gauge(d)}`);
   /* 4 · the day */
@@ -299,15 +303,19 @@ function renderDesk(){
 const cutWhy = how => String(how || "").replace(/^fixed [\d.]+ lot,? ?/, "").replace("cut to the margin room", "not enough margin").replace(/^cut to the (\S+) risk ceiling/, "over the $1 risk ceiling");
 function toggleTrade(id, show){
   if(LV_TAB !== "open"){ LV_TAB = "open"; }
+  if(VT.wide()){ LV_OPEN.clear(); show = true; }
   const on = show || !LV_OPEN.has(id); on ? LV_OPEN.add(id) : LV_OPEN.delete(id);
   PRESS = 0; renderDesk();
   if(show){ const r = $(`#dk-pos [data-vt="${CSS.escape(id)}"]`); if(r) r.scrollIntoView({block:"nearest", behavior:"smooth"}); }
 }
+VT.repaint = () => { if(page === "desk" && DESK) renderDesk(); };
+window.showOpenTrade = id => { const open = () => { toggleTrade(id, true); setTimeout(() => { const r = $(`#dk-pos [data-vt="${CSS.escape(id)}"] .vt-main`); if(r) r.scrollIntoView({block:"start"}); }, 400); }; go("desk"); if(DESK && DESK_BUILT) open(); else { let n = 0; const w = setInterval(() => { if((DESK && DESK_BUILT) || ++n > 40){ clearInterval(w); if(DESK) open(); } }, 200); } };
 function openClosed(id){ const t = (LV_CLOSED || []).find(x => x.id === id); if(t) openTrade(t); }
 function wirePos(){
   const el = $("#dk-pos");
   el.querySelectorAll("[data-vtab]").forEach(b => b.onclick = () => { LV_TAB = b.dataset.vtab; PRESS = 0; if(LV_TAB === "closed") loadClosedLive(true); renderDesk(); });
   el.querySelectorAll(".vt-row").forEach(r => r.querySelector(".vt-main").onclick = () => LV_TAB === "closed" ? openClosed(r.dataset.vt) : toggleTrade(r.dataset.vt));
+  el.querySelectorAll(".vt-mc").forEach(b => b.onclick = () => openLiveChart(b.dataset.mini));
   wireCards();
 }
 let LV_TAB = "open", LV_CLOSED = null, LV_CL_AT = 0;
@@ -360,7 +368,7 @@ function posCard(p){
     <div class="pd-top"><div class="pd-pip"><b class="num ${cls(p.pips_now)}">${p.pips_now == null ? "—" : `${p.pips_now > 0 ? "+" : p.pips_now < 0 ? "−" : ""}${fmt(Math.abs(p.pips_now), 1)}`}</b><span class="mut">${w}</span></div>
       <div class="pd-meta mut">Opened ${E(hm(p.opened))}, held ${held(p.opened)}${p.mfe_r > 0 ? `<br>Best so far ${R(p.mfe_r)}` : ""}${p.partial_done ? `<br>Part already banked` : ""}</div></div>
     ${(p.hazards || []).length ? `<div class="lv-hz">${p.hazards.map(h => `<span class="hz-${E(h.level)}">${E(h.text)}</span>`).join("")}</div>` : ""}
-    ${rail(p)}
+    ${VT.mini(p).replace("</div>", rail(p) + "</div>")}
     ${VT.facts(p)}
     ${p.sizing ? `<div class="lv-plan ${cut ? "warn" : "mut"}">Size: ${E(lotTxt(p.lots))} (${E(p.sizing)})</div>` : ""}
     ${p.gain_atr && p.gain_atr.x > 0 ? `<div class="lv-plan"><b class="num">${p.gain_atr.x.toFixed(1)}×</b> <span class="mut">gold's 5-min range in profit, ${E(p.gain_atr.band)} by 08:30 NY in 2024–26</span></div>` : ""}
@@ -642,11 +650,7 @@ function renderJournal(){
   const insight = worst ? `Trades tagged <b>${E(worst[0])}</b> cost ${R(worst[1].r)} over ${worst[1].n} trades.` :
     d.reviewed ? "No losing habit stands out yet." : "Tag a few trades to see which habits make and cost money.";
   el.innerHTML = `<div class="lv-card"><h3>Review ${seg}</h3>
-      <div class="lv-kpis"><div class="lv-kpi"><div class="l">Trades</div><div class="v num">${d.n}</div></div>
-      <div class="lv-kpi"><div class="l">Total</div><div class="v num ${cls(d.sum_r)}">${R(d.sum_r)}</div></div>
-      <div class="lv-kpi"><div class="l">Win rate</div><div class="v num">${Math.round(d.win_rate * 100)}%</div></div>
-      <div class="lv-kpi"><div class="l">Reviewed</div><div class="v num">${d.reviewed}<small class="mut"> / ${d.n}</small></div></div></div>
-      <p style="font-size:13.5px;margin:12px 0 0">${insight}</p></div>
+      <p style="font-size:13.5px;margin:12px 0 0"><b class="num">${d.reviewed} of ${d.n}</b> trades reviewed. ${insight}</p></div>
     <div class="lv-card s6"><h3>By habit (your tags)</h3>${table(d.by_tag, "Tag", true)}</div>
     <div class="lv-card s6"><h3>By setup</h3>${table(d.by_setup, "Setup", true)}</div>
     <div class="lv-card"><h3>By hour (NY)</h3>${hours.length ? `<table class="lv-tbl"><thead><tr><th>Hour</th><th>Trades</th><th>Total R</th></tr></thead><tbody>${hours.map(([h, v]) => `<tr><td>${String(h).padStart(2, "0")}:00</td><td class="num">${v.n}</td><td class="num ${cls(v.r)}">${R(v.r)}</td></tr>`).join("")}</tbody></table>` : `<div class="mut">Nothing yet.</div>`}</div>

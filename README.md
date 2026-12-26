@@ -137,6 +137,11 @@ directly to the internet. `./fx.sh up` starts everything.
 * **News**, and **Agents & Jev** (agent health, every Jev decision, activity).
 * On a phone it has a bottom tab bar and can be installed as an app. It supports light and dark
   themes, and toasts pop up for new alerts.
+* **History** (Dec 25 2026) holds Calendar, Trades and Compare books under one tab.
+* After 17:00 New York the overview shows a **recap card** with one-tap tags for each trade.
+* **Phone alerts can open the exact trade:** put the address you open the dashboard at in `.env`, e.g.
+  `DASHBOARD_URL=https://fx.example.com` (the live site: its own address in `.env.live`). Alerts themselves need
+  `NTFY_TOPIC`, or `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`.
 * The **Pause / Resume / Flatten all** buttons need the token.
 * If you ever expose it through your Cloudflare tunnel, put **Cloudflare Access** in front as well.
 

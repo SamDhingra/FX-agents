@@ -60,7 +60,8 @@ def login_html(err: str = "", name: str = "", note: str = "", status: int = 401)
  <label>Password<input name=pw type=password autocomplete=current-password required></label>
  <label>Authenticator code<input name=code inputmode=numeric pattern="[0-9 ]{{6,7}}" autocomplete=one-time-code required></label>
  <button>Sign in</button>
-</form><p class=fine>Have an invite? <a href=join>Create your account</a></p>""", status)
+</form><p class=fine>Have an invite? <a href=join>Create your account</a></p>
+<script>if(/^\\?(trade|recap)=/.test(location.search))try{{sessionStorage.fxNext=location.search}}catch(e){{}}</script>""", status)
 
 
 def join_html(err: str = "", code: str = "", name: str = "") -> HTMLResponse:

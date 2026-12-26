@@ -27,13 +27,18 @@ The owner sees the full dashboard, the same one as practice, with the live pages
   - Open trades with a price rail (stop, entry, now, target), Chart, Stop to break-even and Close. Partial closes,
     stop moves and notes fold away under each trade.
   - The pre-trade checklist, the books trading the account, what the bot saw, and markets.
-- **Risk** (its own tab on phones; Live vs paper is under More): each book is one line that opens to edit. Risk per trade for each book and the account limits. Raising needs an authenticator code. Each rule book
+- **Risk** (its own tab on phones): each book is one line that opens to edit. Risk per trade for each book and the account limits. Raising needs an authenticator code. Each rule book
   can also trade a fixed **lot size** instead (gold breakout and gold H1 trend start at 0.03 lot = 3 oz, Dec 16 2026);
   a new or larger lot needs the code, a fixed lot is cut only by the book's risk ceiling and the total margin limit (the page shows what it would really
   trade now, and why), playbook gold trades can have a fixed lot too (Dec 21 2026), and
   `live_app.ceilings.lots` (0.10) is the most it can be. "Size by risk %" goes back to the percentage. The ceilings in
   `config.live.yaml` can only be changed on the server. The page also shows which listed playbook strategies have a
   cell (strategies in `playbook.pinned` always do).
+
+- **History** (Dec 25 2026): Calendar, Trades, Review and Live vs paper under one tab.
+- **Recap card:** from 17:00 New York until 08:00 (all weekend after a Friday), with one-tap tags that count in Review.
+- **Alerts that open the trade:** set `DASHBOARD_URL=https://live.<your-domain>` in `.env.live`. The link carries only
+  the trade's id, and you still have to be signed in to see it. With ntfy.sh, that service sees the address.
 
 Every trade opened anywhere in the dashboard gets a full candle chart: entry, the stop as it moved, target, range and
 exit. Candles older than the bot's memory come from OANDA's history.

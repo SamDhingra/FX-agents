@@ -91,6 +91,7 @@ def load_config(path: str | Path = "config.yaml") -> Config:
         "notifications.telegram_chat_id": "TELEGRAM_CHAT_ID",
         "notifications.ntfy_topic": "NTFY_TOPIC",
         "dashboard.token": "DASHBOARD_TOKEN",
+        "dashboard.public_url": "DASHBOARD_URL",
         "tradingview.webhook_secret": "TV_WEBHOOK_SECRET",
         "mode": "FX_MODE",
         "broker": "FX_BROKER",

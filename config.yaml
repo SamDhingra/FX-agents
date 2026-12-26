@@ -262,6 +262,8 @@ notifications:
 dashboard:
   host: 0.0.0.0                # reachable over Tailscale from your phone
   port: 8088
+  public_url: ""               # the address you open it at, e.g. https://fx.example.com (or DASHBOARD_URL in .env):
+                               # phone alerts then open the exact trade. Empty = alerts without a link
   token: ""                    # set DASHBOARD_TOKEN; required for Pause / Flatten buttons
   ask_model: claude-sonnet-5-5 # Ask the bot: Claude model (needs ANTHROPIC_API_KEY in .env; without it, raw facts)
   ask_per_hour: 30             # cap on Claude calls per hour

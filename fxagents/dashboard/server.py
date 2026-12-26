@@ -233,6 +233,10 @@ def build_app(ctx) -> FastAPI:
         if not authed(tok(request)):
             raise HTTPException(401, "token required")
 
+    # a tapped phone alert (?trade=… / ?recap=1) survives signing in: the page reads it back afterwards
+    KEEP_LINK = ("<script>if(/^\\?(trade|recap)=/.test(location.search))try{sessionStorage.fxNext=location.search}"
+                 "catch(e){}</script>")
+
     def login_page(error: str = "", status: int = 401) -> HTMLResponse:
         msg = f"<p style='color:#f87171;font-size:14px'>{error}</p>" if error else ""
         return HTMLResponse(
@@ -247,7 +251,7 @@ def build_app(ctx) -> FastAPI:
             "style='width:100%;box-sizing:border-box;padding:12px;border-radius:10px;border:1px solid #313848;"
             "background:#161a23;color:inherit;font:inherit' placeholder='Dashboard token'>"
             "<button style='margin-top:10px;padding:12px;width:100%;border:0;border-radius:10px;background:#4f8ff7;"
-            "color:#fff;font:600 15px system-ui'>Open dashboard</button></form>", status)
+            "color:#fff;font:600 15px system-ui'>Open dashboard</button></form>" + KEEP_LINK, status)
 
     def with_cookie(resp, request: Request, value: str):
         secure = request.headers.get("x-forwarded-proto", request.url.scheme) == "https"
@@ -304,7 +308,9 @@ def build_app(ctx) -> FastAPI:
     async def api_trades(request: Request, limit: int = 200):
         need(request)
         rows = bk(request).journal.trades(limit)
+        tagged = extras.trade_tags(bk(request).journal)
         for r in rows:
+            r["tags"] = tagged.get(r["id"], [])
             r["events"] = json.loads(r["events"] or "[]")
             r["draw"] = json.loads(r["draw"]) if r.get("draw") else None
             units.trade(bk(request).cfg, r)
@@ -597,6 +603,23 @@ def build_app(ctx) -> FastAPI:
         return PlainTextResponse(buf.getvalue(), media_type="text/csv",
                                  headers={"Content-Disposition": "attachment; filename="
                                           + (f"journal_{getattr(c, 'book_key', 'shadow')}.csv" if c is not ctx else "journal.csv")})
+
+    @app.get("/api/daycard")
+    async def api_daycard(request: Request):
+        """The finished trading day, for the card shown after 17:00 New York (Dec 25 2026)."""
+        need(request)
+        from ..live.web import TAGS
+        return JSONResponse(json.loads(jdumps({**extras.day_card(bk(request)), "tags": TAGS})))
+
+    @app.post("/api/trades/{trade_id}/tags")
+    async def tags(trade_id: str, request: Request):
+        need(request, always=True)
+        from ..live.web import TAGS
+        j = bk(request).journal
+        if j.trade_by_id(trade_id) is None:
+            raise HTTPException(404, "no such trade")
+        t = (await request.json()).get("tags")
+        return {"ok": True, "tags": extras.set_trade_tags(j, trade_id, t if isinstance(t, list) else [], TAGS)}
 
     @app.post("/api/trades/{trade_id}/note")
     async def note(trade_id: str, request: Request):
