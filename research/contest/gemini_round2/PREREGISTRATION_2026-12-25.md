@@ -87,3 +87,16 @@ data coverage, including how often the 10-year note has a full set of minutes.
 ## Command
 
 `./fx.sh gem2 [seen|vault] [s1 s2 s3]` → `data/year_test/gem2_<strategy>_<period>/report.md`
+
+## Amendment to S3 (Dec 26 2026, asked for by Gemini, before any S3 result)
+
+Gemini's addendum (`addendum.docx`, text in `addendum.md`) asks for one change now that a pair counts as one trade. At this commit no
+result of this test has been published and Claude has seen none. If S3 was already run under the first version, that
+result stands and this amendment is void.
+
+- **The gap is divided by its own expected σ:** `gap = (Z_DE30 − Z_US30) / sqrt(2 × (1 − ρ))`, with ρ the correlation of the two
+  markets' window moves over the same last 20 sessions (at least 15), and 1 − ρ kept within 0.05–1.95. The after-17:00 part
+  is divided by the same number, so the 30% rule is unchanged. The threshold stays 1.25.
+- What it does: when the two markets move together, a smaller raw gap now counts, so there are more trades than before.
+- Control (a) uses the same formula at its own times. Everything else is unchanged; the pair's R was already the average
+  of the two legs, which is Gemini's 0.5 + 0.5.
