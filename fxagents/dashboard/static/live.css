@@ -258,7 +258,7 @@ body.fxlive .top{box-shadow:inset 0 3px 0 var(--live)}
 .ak-k span{font-size:12px;color:var(--muted)}.ak-k b{font-size:clamp(16px,2.2vw,22px);font-weight:700;letter-spacing:-.02em;white-space:nowrap}.ak-k em{font-style:normal;font-size:12px;color:var(--muted)}
 .ak-c{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.ak-c .lv-msg{margin:0;min-height:0}.ak-c .lv-msg:empty{display:none}
 .dk-hold{display:flex;gap:8px;flex:1;min-width:0}.dk-hold input{flex:1;min-width:0;max-width:240px;padding:9px 11px;border-radius:10px;border:1px solid var(--line-2);background:var(--card);color:var(--text);font:inherit;font-size:16px}
-@media (min-width:900px){.dk-acct{grid-template-columns:minmax(230px,.9fr) 1.7fr}.ak-k{border-top:0;padding-top:0}.dk-hold{max-width:330px}}
+@media (min-width:761px){.dk-acct{grid-template-columns:minmax(230px,.9fr) 1.7fr}.ak-k{border-top:0;padding-top:0}.dk-hold{max-width:330px}}
 @media (max-width:480px){.ak-k>div{padding:0 9px}.ak-k span,.ak-k em{font-size:11.5px}}
 /* trade detail */
 .dk-pos .lv-link{font-size:13px}
@@ -306,3 +306,9 @@ details.lv-rk[open]>summary::after{transform:rotate(225deg);margin-bottom:-4px}
 details.lv-rk>.lv-lots{margin-top:8px}
 #opsSheet .lv-msg{width:100%;margin:0}#opsSheet .lv-msg:empty{display:none}#opsSheet input{width:170px}
 @media (max-width:760px){html:root body .top #mode{display:none}}
+
+/* Dec 25 2026 (2): the unfolded desk — balance in one row, trades list and the chosen trade side by side */
+#p-desk #lookHost{margin:0}
+.vt-mc.ok{cursor:pointer}
+@media (min-width:761px) and (max-width:1239px){.dk-acct{padding:14px 18px;align-items:center}.dk-acct .big{font-size:32px;margin:0}}
+@media (min-width:761px){.dk-pos .pd-pip b{font-size:26px}.dk-pos .pd-acts{display:flex;flex-wrap:wrap}}

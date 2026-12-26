@@ -5,6 +5,8 @@ import asyncio
 import os
 import time
 
+from urllib.parse import quote
+
 import httpx
 import pandas as pd
 
@@ -101,8 +103,8 @@ class NotifierAgent(Agent):
         b.subscribe("daily_summary", self.on_daily)
 
     async def send(self, event: str, title: str, body: str, priority: str = "default", record: bool = True,
-                   reply_to: int | None = None) -> int | None:
-        """Send now. Returns the Telegram message id (for threading) when there is one."""
+                   reply_to: int | None = None, link: str | None = None) -> int | None:
+        """Send now; `link` is where a tap on the alert goes (Dec 25 2026). Returns the Telegram message id (for threading) when there is one."""
         self.beat()
         if event not in self.events and event != "digest":
             return None
@@ -118,10 +120,13 @@ class NotifierAgent(Agent):
                     await c.post(f"{self.ntfy_server}/{self.ntfy}", content=body.encode(),
                                  headers={"Title": header_title(title),
                                           "Priority": "high" if priority != "default" else "default",
-                                          "Tags": event})
+                                          "Tags": event, **({"Click": link} if link else {})})
                 if self.tg_token and self.tg_chat:
                     payload = {"chat_id": self.tg_chat, "text": f"<b>{_html(title)}</b>\n{_html(body)}", "parse_mode": "HTML",
                                "disable_notification": priority == "low"}
+                    if link:
+                        payload["text"] += f'\n<a href="{_html(link)}">Open in the dashboard</a>'
+                        payload["link_preview_options"] = {"is_disabled": True}
                     if reply_to:
                         payload["reply_parameters"] = {"message_id": reply_to, "allow_sending_without_reply": True}
                     r = await c.post(f"https://api.telegram.org/bot{self.tg_token}/sendMessage", json=payload)
@@ -132,6 +137,14 @@ class NotifierAgent(Agent):
         except Exception as e:
             self.log.warning("notify failed: %s", e)
         return mid
+
+    def link(self, query: str) -> str | None:
+        """An address on the dashboard (dashboard.public_url / DASHBOARD_URL), or None when it isn't set."""
+        base = str((self.cfg.get("dashboard") or {}).get("public_url") or "").strip().rstrip("/")
+        return f"{base}/?{query}" if base.startswith(("https://", "http://")) else None
+
+    def trade_link(self, pos) -> str | None:
+        return self.link("trade=" + quote(str(pos.id), safe=""))
 
     # ── digest ──
     async def queue(self, event: str, title: str, body: str):
@@ -161,7 +174,7 @@ class NotifierAgent(Agent):
 
     async def on_daily(self, e):
         await self.flush()
-        await self.send("daily_summary", "📒 Daily summary", e["msg"])
+        await self.send("daily_summary", "📒 Daily summary", e["msg"], link=self.link("recap=1"))
 
     # ── trades ──
     async def on_open(self, pos):
@@ -170,7 +183,8 @@ class NotifierAgent(Agent):
         mid = await self.send("entry", f"▶ {side} {pos.symbol}",
                               f"{pos.strategy}: {pos.initial_qty:g} @ {pos.entry} SL {pos.stop} "
                               + (f"(Jev {pos.jev_quality:.2f}/{pos.jev_confidence:.2f} {pos.jev_source})"
-                                 if pos.jev_quality is not None and pos.jev_confidence is not None else ""))
+                                 if pos.jev_quality is not None and pos.jev_confidence is not None else ""),
+                              link=self.trade_link(pos))
         if mid:
             self.tg_msg[pos.id] = mid
 
@@ -183,7 +197,7 @@ class NotifierAgent(Agent):
             self.state.alert("info", f"{pos.symbol}: {ev['msg']}", event=e)
         elif e in ("stop_to_profit", "pyramid"):
             await self.send(e, f"{'🔒' if e == 'stop_to_profit' else '➕'} {pos.symbol}", ev["msg"],
-                            reply_to=self.tg_msg.get(pos.id))
+                            reply_to=self.tg_msg.get(pos.id), link=self.trade_link(pos))
 
     async def on_close(self, ev):
         p = ev["position"]
@@ -192,7 +206,8 @@ class NotifierAgent(Agent):
         body = f"{p.strategy} {p.exit_reason} @ {ev['price']}: ${p.realized:,.2f}"
         if notes:
             body += "\n" + "\n".join(f"· {x}" for x in notes)
-        await self.send("exit", f"{emoji} {p.symbol} closed", body, reply_to=self.tg_msg.pop(p.id, None))
+        await self.send("exit", f"{emoji} {p.symbol} closed", body, reply_to=self.tg_msg.pop(p.id, None),
+                        link=self.trade_link(p))
 
     async def on_alert(self, a):
         ev = a.get("event", "kill_switch")

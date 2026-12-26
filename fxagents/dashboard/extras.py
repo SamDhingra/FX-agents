@@ -11,7 +11,9 @@ from __future__ import annotations
 
 import json
 import math
+import time
 from collections import defaultdict
+from datetime import timedelta
 
 import numpy as np
 import pandas as pd
@@ -168,6 +170,60 @@ def recap(main, day: str | None) -> dict:
     if not main.state.trading_enabled:
         lines.append(f"Entries are paused: {main.state.halt_reason}.")
     return {"day": ds, "books": out, "script": " ".join(lines), "lines": lines}
+
+
+# ── The day card: after the 17:00 New York close (Dec 25 2026) ──────────────────────────────────────────────────────
+def day_window(now: pd.Timestamp) -> tuple[pd.Timestamp, pd.Timestamp, bool]:
+    """The last finished trading day (17:00 → 17:00 New York; Saturday and Sunday fall back to Friday's) and whether it
+    is still worth showing: until 08:00 the next morning, or all weekend."""
+    at17 = lambda d: pd.Timestamp(d.year, d.month, d.day, 17, tz=now.tz)
+    d = now.date() if now.hour >= 17 else now.date() - timedelta(days=1)
+    while d.weekday() >= 5:
+        d -= timedelta(days=1)
+    end = at17(d)
+    return at17(d - timedelta(days=1)), end, now - end < pd.Timedelta(hours=48 if d.weekday() == 4 else 15)
+
+
+def _review_table(db) -> None:
+    db.execute("CREATE TABLE IF NOT EXISTS live_review(trade_id TEXT PRIMARY KEY, tags TEXT, grade INTEGER, lesson TEXT, "
+               "updated REAL)")
+
+
+def trade_tags(journal, ids: list[str] | None = None) -> dict[str, list[str]]:
+    _review_table(journal.db)
+    out = {r[0]: json.loads(r[1] or "[]") for r in journal.db.execute("SELECT trade_id, tags FROM live_review")}
+    return out if ids is None else {i: out.get(i, []) for i in ids}
+
+
+def set_trade_tags(journal, trade_id: str, tags: list, allowed: list[str]) -> list[str]:
+    """Tags only: a grade or lesson already written for the trade stays."""
+    tags = [t for t in allowed if t in (tags or [])][:8]
+    _review_table(journal.db)
+    journal.db.execute("INSERT INTO live_review(trade_id, tags, updated) VALUES (?,?,?) ON CONFLICT(trade_id) "
+                       "DO UPDATE SET tags=excluded.tags, updated=excluded.updated", (trade_id, json.dumps(tags), time.time()))
+    journal.db.commit()
+    return tags
+
+
+def day_card(c) -> dict:
+    """Result, best and worst trade, sizes that were cut, and each trade's tags for the last finished trading day."""
+    tz = c.cfg["timezone"]
+    now = pd.Timestamp(c.state.now) if c.state.now is not None else pd.Timestamp.now(tz=tz)
+    now = now.tz_localize(tz) if now.tzinfo is None else now.tz_convert(tz)
+    a, b, fresh = day_window(now)
+    db, span = c.journal.db, (a.isoformat(), b.isoformat())
+    tr = [dict(r) for r in db.execute("SELECT id, symbol, side, strategy, realized, r_multiple, exit_reason, closed FROM trades "
+                                      "WHERE status='closed' AND closed >= ? AND closed < ? ORDER BY closed", span)]
+    tags = trade_tags(c.journal, [t["id"] for t in tr])
+    for t in tr:
+        t["tags"] = tags[t["id"]]
+    cuts = [dict(r) for r in db.execute("SELECT ts, symbol, strategy, why FROM signals WHERE action='taken' AND why LIKE '%cut to%' "
+                                        "AND ts >= ? AND ts < ? ORDER BY ts", span)]
+    by = sorted(tr, key=lambda t: t["realized"] or 0)
+    return {"day": b.strftime("%Y-%m-%d"), "show": bool(fresh and tr), "trades": tr, "cuts": cuts,
+            "pnl": round(sum(t["realized"] or 0 for t in tr), 2), "sum_r": round(sum(t["r_multiple"] or 0 for t in tr), 2),
+            "wins": sum(1 for t in tr if (t["realized"] or 0) > 0),
+            "best": by[-1]["id"] if by else None, "worst": by[0]["id"] if len(by) > 1 else None}
 
 
 # ── TradingView: the bot's trades as a Pine Script indicator ──────────────────────────────────────────────────────────
