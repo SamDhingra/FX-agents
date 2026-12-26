@@ -50,3 +50,9 @@ As for S1–S3, plus results by slot and by release type (a trade counts under e
 ## Command
 
 `./fx.sh gem2 seen s4` → `data/year_test/gem2_s4_seen/report.md`
+
+## Outcome, seen 2021 → Sep 2026 (run Dec 26 2026)
+
+**S4 MACRO-YIELD-DRIFT: closed.** 222 trades, +0.007R (95% −0.091 to +0.108), 2× spread −0.026, halves +0.022 / −0.010. Below both controls:
+USDJPY jumps the bond did not confirm +0.238R (58 trades), no scheduled release +0.071R (195). The bond and the calendar added
+nothing. The first control's average is not a finding: 58 trades, picked out afterwards. 2016–2020 was not opened.

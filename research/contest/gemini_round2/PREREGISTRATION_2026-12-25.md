@@ -100,3 +100,14 @@ result stands and this amendment is void.
 - What it does: when the two markets move together, a smaller raw gap now counts, so there are more trades than before.
 - Control (a) uses the same formula at its own times. Everything else is unchanged; the pair's R was already the average
   of the two legs, which is Gemini's 0.5 + 0.5.
+
+## Outcome, seen 2021 → Sep 2026 (run Dec 26 2026, after the amendment)
+
+- **S1 WMR-FIX-REV: closed.** 330 trades, −0.056R (95% −0.111 to +0.001), 2× spread −0.104, halves −0.056 / −0.057, below all three
+  controls. Before costs −0.3 bps a trade: no reversal to trade at these times and sizes.
+- **S2 LBMA-BOND-REV: closed.** 53 trades, −0.034R (95% −0.205 to +0.130), halves −0.158 / +0.115. 709 of 1,481 sessions had too few
+  1-minute candles in the 10-year note or the euro (the rule asks for 72 of 80), so about half the days were never tested.
+- **S3 XETRA-MOC-PAIR (amended): closed.** 73 pairs, +0.009R (95% −0.018 to +0.036), 2× spread −0.002, halves +0.018 / +0.001. Gemini
+  expected 220–260 pairs and +0.065R.
+
+The 2016–2020 data was not opened for any of them.
