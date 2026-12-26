@@ -1,0 +1,113 @@
+{
+ "n": 53,
+ "win": 0.5094339622641509,
+ "avg": -0.034309198751124,
+ "lo": -0.2051261260087915,
+ "hi": 0.13023955633198944,
+ "avg_2x": -0.054800492842900804,
+ "halves": [
+  -0.15752036682697707,
+  0.11457096267386511
+ ],
+ "controls": {
+  "control a (raw gold fade, same number of days)": {
+   "n": 53,
+   "avg": -0.08665132664779847,
+   "vs": 0.052342127896674466,
+   "vs_lo": -0.05942477985120009,
+   "vs_hi": 0.17366731088416226
+  },
+  "control b (2 hours later)": {
+   "n": 15,
+   "avg": 0.009125947749943242,
+   "vs": -0.043435146501067244,
+   "vs_lo": -0.5369717028667153,
+   "vs_hi": 0.40149021707643884
+  }
+ },
+ "gates": {
+  "at least 100 trades": false,
+  "95% range above 0": false,
+  "positive at 2\u00d7 spread": false,
+  "both halves > 0": false,
+  "beats control a (raw gold fade, same number of days)": true,
+  "beats control b (2 hours later)": false
+ },
+ "pass": false,
+ "info": {
+  "by_year": {
+   "2021": [
+    4,
+    -0.08108017048333677
+   ],
+   "2022": [
+    14,
+    -0.3248790041189463
+   ],
+   "2023": [
+    13,
+    -0.04358008326446338
+   ],
+   "2024": [
+    8,
+    0.20576970230006086
+   ],
+   "2025": [
+    12,
+    0.0267083422120879
+   ],
+   "2026": [
+    2,
+    0.8270612816407525
+   ]
+  },
+  "by_side": {
+   "long": [
+    32,
+    0.18344123350673483
+   ],
+   "short": [
+    21,
+    -0.36611938123928983
+   ]
+  },
+  "exits": {
+   "time": 45,
+   "stop": 8
+  },
+  "stop_slip": -0.03811125943527655,
+  "funnel": {
+   "gold sessions": 1481,
+   "note or euro short of minutes": 709,
+   "a named minute is missing": 45,
+   "look-back not filled": 15,
+   "gold's own move too small": 624,
+   "no push into the auction": 30,
+   "bond shock": 2,
+   "spread too wide": 3
+  },
+  "random_p": 0.489,
+  "random_avg": -0.035047326995526255,
+  "bps_mid": 2.301429757462103,
+  "spread_bps": 1.6027278075033278,
+  "risk_bps": 80.78300525478737,
+  "overnight": 0
+ },
+ "coverage": {
+  "XAUUSD": {
+   "first": "2021-01-03",
+   "last": "2026-09-30",
+   "candles": 2029022
+  },
+  "USB10Y": {
+   "first": "2020-10-18",
+   "last": "2026-09-30",
+   "candles": 1111668
+  },
+  "EURUSD": {
+   "first": "2020-10-18",
+   "last": "2026-09-30",
+   "candles": 2193044
+  }
+ }
+}
