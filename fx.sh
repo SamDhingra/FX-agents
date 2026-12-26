@@ -643,12 +643,12 @@ PY
              BUILDKIT_PROGRESS=plain $DC build fxagents </dev/null >logs/gemcontest-build.log 2>&1 || { echo "build failed — see logs/gemcontest-build.log"; exit 1; }
              $DC run --rm --no-deps -T -e FX_MODE=sim fxagents nice -n 10 python -m fxagents.contest_gemini --period "$p_" </dev/null || exit $?
              [[ -f "$HOME/.ssh/fx_results" ]] && ./fx.sh publish ;;
-  gem2)      # Gemini's second set, strategies 1-3 (registered Dec 25 2026, research/contest/gemini_round2/): London 16:00 fix fade,
-             # 15:00 gold auction fade, DE30 against US30 after the Xetra close. Each is judged once; one without its data is skipped.
+  gem2)      # Gemini's second set (registered Dec 25 and 26 2026, research/contest/gemini_round2/): London 16:00 fix fade,
+             # 15:00 gold auction fade, DE30 against US30 after the Xetra close, USDJPY after US releases. Judged once; one without its data is skipped.
              # Needs holdout_m1 + dev_m1 (vault: old_m1 + old_m1_idx) and these two exports:
-             #   ./fx.sh export --name fx_m5 --gran M5 --from 2015-06-01 --until 2026-10-01 --symbols EURUSD GBP_USD AUD_USD USD_CAD DE30_EUR
+             #   ./fx.sh export --name fx_m5 --gran M5 --from 2015-06-01 --until 2026-10-01 --symbols EURUSD USDJPY GBP_USD AUD_USD USD_CAD USB10Y_USD DE30_EUR
              #   ./fx.sh export --name gem2_m1 --gran M1 --from 2015-11-01 --until 2026-10-01 --symbols USB10Y_USD EUR_USD
-             # ./fx.sh gem2 [seen|vault] [s1 s2 s3] → data/year_test/gem2_<strategy>_<period>/report.md (vault only after a seen pass)
+             # ./fx.sh gem2 [seen|vault] [s1 s2 s3 s4] → data/year_test/gem2_<strategy>_<period>/report.md (vault only after a seen pass)
              need_env; mkdir -p logs; p_="${2:-seen}"
              BUILDKIT_PROGRESS=plain $DC build fxagents </dev/null >logs/gem2-build.log 2>&1 || { echo "build failed — see logs/gem2-build.log"; exit 1; }
              $DC run --rm --no-deps -T -e FX_MODE=sim fxagents nice -n 10 python -m fxagents.contest_gemini2 --period "$p_" --only "${@:3}" </dev/null || exit $?

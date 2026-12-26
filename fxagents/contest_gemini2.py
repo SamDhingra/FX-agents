@@ -1,15 +1,17 @@
-"""Gemini's second set, strategies 1–3, registered Dec 25 2026 before any data
-(research/contest/gemini_round2/PREREGISTRATION_2026-12-25.md; the entry itself: submission.md beside it).
+"""Gemini's second set, registered before any data: strategies 1–3 on Dec 25 2026, strategy 4 and one change to 3 on Dec 26
+(research/contest/gemini_round2/PREREGISTRATION_*.md; the entry itself: submission.md and addendum.md beside them).
 
   s1 WMR-FIX-REV     4 dollar pairs, 5m: fade the largest move into the 16:00 London fix, 16:05 → 18:00 London
   s2 LBMA-BOND-REV   gold, 1m: fade gold's move into the 15:00 London auction after the 10-year note's and the euro's
                      share is taken out, 15:05 London → 13:30 New York
   s3 XETRA-MOC-PAIR  DE30 against US30, 5m: fade the gap that opened into the Xetra close, 17:35 Berlin → the earlier of
                      21:50 Berlin and 15:50 New York; one trade = the average of the two legs
+  s4 MACRO-YIELD-DRIFT  USDJPY, 5m: follow a joint jump of the 10-year note and USDJPY on a scheduled US release, 15 minutes
+                     after it → 16:30 New York
 
 Reimplemented from the spec; Gemini's reference code (read, never run) settles ambiguity. Fills on real OANDA bid/ask.
 
-    python -m fxagents.contest_gemini2 --period seen|vault [--only s1 s2 s3]        (./fx.sh gem2 [seen|vault] [s1 s2 s3])
+    python -m fxagents.contest_gemini2 --period seen|vault [--only s1 s2 s3 s4]        (./fx.sh gem2 [seen|vault] [s1 s2 s3 s4])
     → data/year_test/gem2_<strategy>_<period>/report.md   (judged once; the vault only for a strategy that passed seen)
 """
 from __future__ import annotations
@@ -22,6 +24,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from . import us_releases
 from .contest_gemini import DAY, FIN, MIN, NY, PERIODS, _f, _ts, info, judge, walk
 
 LON, BER = "Europe/London", "Europe/Berlin"
@@ -30,7 +33,8 @@ SEED = 20261225
 WARM = pd.Timedelta(days=75)
 LOOK, MIN_LOOK = 20, 15
 NAMES = {"s1": "S1 WMR-FIX-REV (fade the 16:00 London fix)", "s2": "S2 LBMA-BOND-REV (fade the 15:00 London gold auction)",
-         "s3": "S3 XETRA-MOC-PAIR (DE30 against US30 after the Xetra close)"}
+         "s3": "S3 XETRA-MOC-PAIR (DE30 against US30 after the Xetra close)",
+         "s4": "S4 MACRO-YIELD-DRIFT (USDJPY after a US release the bond market confirms)"}
 M5, M1 = "fx_m5", "gem2_m1"
 M5_HINT = "./fx.sh export --name fx_m5 --gran M5 --from 2015-06-01 --until 2026-10-01 --symbols {}"
 M1_HINT = "./fx.sh export --name gem2_m1 --gran M1 --from 2015-11-01 --until 2026-10-01 --symbols {}"
@@ -49,6 +53,9 @@ S2 = dict(start=hm(13, 45), late=hm(14, 35), entry=hm(15, 5), exit=hm(13, 30), b
 # S3
 S3 = dict(start=hm(15, 30), late=hm(17, 0), entry=hm(17, 35), exit=hm(21, 50), exit_ny=hm(15, 50), bars=25, z=1.25, late_share=0.30,
           fx_max=2.00, vol=0.40, spread=1.50, spread_abs=0.00025, stop=2.00, floor=0.0060, cap=0.0180, digits=2)
+# S4 (minutes from the release)
+S4 = dict(slots=(hm(8, 30), hm(10, 0), hm(14, 0)), pre=-5, entry=15, exit=hm(16, 30), bars=4, mad=1.4826, z_bond=1.50, z=1.10, hold=0.65,
+          vol=0.50, spread=1.60, spread_abs=0.00022, stop=1.10, floor=0.0030, cap=0.0090, digits=3, no_bond=0.75)
 
 
 # ── candles ──────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -321,8 +328,10 @@ def s3_table(D: Bars, U: Bars, E: Bars, clock: Clock, placebo: bool = False, p: 
         t["sd_" + c[2:]] = look(t, c, "std")
     for c in ("ticks_de", "ticks_us", "spr_de", "spr_us", "rng_de", "rng_us"):
         t["med_" + c] = look(t, c, "med")
-    t["gap"] = t.r_de / t.sd_de - t.r_us / t.sd_us
-    t["gap_late"] = t.late_de / t.sd_de - t.late_us / t.sd_us
+    rho = t.r_de.shift(1).rolling(LOOK, min_periods=MIN_LOOK).corr(t.r_us.shift(1))
+    own = np.sqrt(2 * (1 - rho).clip(0.05, 1.95))                         # the gap's expected σ (amendment, Dec 26 2026)
+    t["gap"] = (t.r_de / t.sd_de - t.r_us / t.sd_us) / own
+    t["gap_late"] = (t.late_de / t.sd_de - t.late_us / t.sd_us) / own
     t["z_fx"] = t.r_fx / t.sd_fx
     return t
 
@@ -382,15 +391,101 @@ def s3_run(B: dict, clock: Clock, A: int, Z: int) -> dict:
         "control b (random legs, same entries)": mean_of(T, W)}}
 
 
-RUN = {"s1": s1_run, "s2": s2_run, "s3": s3_run}
+# ── S4 MACRO-YIELD-DRIFT ─────────────────────────────────────────────────────────────────────────────────────────
+def held(B: Bars, s: int, z: int) -> tuple[float, float]:
+    """(log move over bars s … z−1, how much of its furthest point in that direction is left at the end)."""
+    o, c = B.mo[s], B.mc[z - 1]
+    r = float(np.log(c / o))
+    far = B.mh[s:z].max() - o if r > 0 else o - B.ml[s:z].min()
+    return r, float(abs(c - o) / far) if far > 0 else 0.0
+
+
+def s4_table(J: Bars, N: Bars, clock: Clock, slot: int, p: dict = S4) -> pd.DataFrame:
+    rows = []
+    for i in range(len(clock.days)):
+        a, e = clock(i, NY, slot + p["pre"]), clock(i, NY, slot + p["entry"])
+        (js, jz), (ns, nz) = ((B.ge(a), B.ge(e)) for B in (J, N))
+        if jz - js != p["bars"] or nz - ns != p["bars"]:
+            continue
+        (r, h), (rb, hb), c = held(J, js, jz), held(N, ns, nz), J.mc[jz - 1]
+        rows.append({"day": i, "k": J.at(e), "exit": clock(i, NY, p["exit"]), "r": r, "h": h, "r_bond": rb, "h_bond": hb,
+                     "spr": (J.ac[jz - 1] - J.bc[jz - 1]) / c, "ticks": J.v[js:jz].sum(), "ticks_bond": N.v[ns:nz].sum()})
+    t = pd.DataFrame(rows, columns=["day", "k", "exit", "r", "h", "r_bond", "h_bond", "spr", "ticks", "ticks_bond"]).set_index("day")
+    mad = lambda x: np.nanmedian(np.abs(x - np.nanmedian(x)))        # noqa: E731 (from 15 sessions on, as written)
+    for c, o in (("r", "z"), ("r_bond", "z_bond")):
+        u = t[c].shift(1).rolling(LOOK, min_periods=MIN_LOOK).apply(mad, raw=True) * p["mad"]
+        t[o] = t[c] / u.where(u > 0)
+    for c in ("ticks", "ticks_bond", "spr"):
+        t["med_" + c] = look(t, c, "med")
+    return t
+
+
+def s4_signals(T: dict, clock: Clock, cal: dict, scheduled: bool = True, bond: bool = True, p: dict = S4) -> tuple[list, Counter]:
+    """scheduled=False: control b, the slots with nothing on the calendar. bond=False: control a, the note stayed quiet."""
+    out, why = [], Counter()
+    for i, d in enumerate(str(x.date()) for x in clock.days):
+        if not us_releases.FIRST <= d <= us_releases.LAST:
+            continue
+        for slot in p["slots"]:
+            if ((d, slot) in cal) != scheduled:
+                continue
+            why["slots"] += 1
+            if i not in T[slot].index:
+                why["candles missing"] += 1
+                continue
+            r = T[slot].loc[i]
+            if r.k < 0:
+                why["no entry bar"] += 1
+            elif np.isnan(r.z) or np.isnan(r.z_bond):
+                why["look-back not filled"] += 1
+            elif abs(r.z) < p["z"] or (abs(r.z_bond) < p["z_bond"] if bond else abs(r.z_bond) > p["no_bond"]):
+                why["jump too small" if bond else "not a USDJPY-only jump"] += 1
+            elif bond and sgn(r.z) != -sgn(r.z_bond):
+                why["bond disagrees"] += 1
+            elif r.h < p["hold"] or (bond and r.h_bond < p["hold"]):
+                why["gave the move back"] += 1
+            elif r.ticks < p["vol"] * r.med_ticks or r.ticks_bond < p["vol"] * r.med_ticks_bond:
+                why["quiet market"] += 1
+            elif r.spr > p["spread"] * r.med_spr or r.spr > p["spread_abs"]:
+                why["spread too wide"] += 1
+            else:
+                out.append({"k": int(r.k), "exit": int(r.exit), "side": sgn(r.r), "slot": slot, "day": d,
+                            "dist": float(np.clip(p["stop"] * abs(r.r), p["floor"], p["cap"]))})
+                break                                                               # one trade a day
+    return out, why
+
+
+def s4_run(B: dict, clock: Clock, A: int, Z: int) -> dict:
+    J, cal = B["USDJPY"], us_releases.slots()
+    T = {slot: s4_table(J, B["USB10Y"], clock, slot) for slot in S4["slots"]}
+
+    def book(**kw):
+        sig, why = s4_signals(T, clock, cal, **kw)
+        pairs = []
+        for g in sig:
+            if A <= J.t[g["k"]] < Z:
+                ab = both_sides(J, g["k"], g["side"], g["dist"], g["exit"], S4["digits"])
+                if ab is None:
+                    why["entry beyond its stop, or data ended"] += 1
+                else:
+                    tag = {"slot": f"{g['slot'] // 60:02d}:{g['slot'] % 60:02d}", "release": "; ".join(cal.get((g["day"], g["slot"]), []))}
+                    pairs.append((ab[0] | tag, ab[1]))
+        return pairs, why
+    main, why = book()
+    return {"T": frame([a for a, _ in main]), "twin": frame([b for _, b in main]), "funnel": why, "controls": {
+        "control a (USDJPY jumped, the bond didn't)": frame([a for a, _ in book(bond=False)[0]]),
+        "control b (no scheduled release)": frame([a for a, _ in book(scheduled=False)[0]])}}
+
+
+RUN = {"s1": s1_run, "s2": s2_run, "s3": s3_run, "s4": s4_run}
 
 
 # ── data ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 OANDA = {"EURUSD": "EUR_USD", "GBPUSD": "GBP_USD", "AUDUSD": "AUD_USD", "USDCAD": "USD_CAD", "DE30": "DE30_EUR",
-         "USB10Y": "USB10Y_USD", "US30": "US30", "XAUUSD": "XAUUSD"}
+         "USB10Y": "USB10Y_USD", "USDJPY": "USD_JPY", "US30": "US30", "XAUUSD": "XAUUSD"}
 # strategy → symbol → (where it lives, bar minutes)
 NEED = {"s1": {s: ("m5", 5) for s in PAIRS}, "s2": {"XAUUSD": ("own", 1), "USB10Y": ("m1", 1), "EURUSD": ("m1", 1)},
-        "s3": {"DE30": ("m5", 5), "US30": ("own", 5), "EURUSD": ("m5", 5)}}
+        "s3": {"DE30": ("m5", 5), "US30": ("own", 5), "EURUSD": ("m5", 5)}, "s4": {"USDJPY": ("m5", 5), "USB10Y": ("m5", 5)}}
 
 
 def read(path: Path, lo: pd.Timestamp, hi: pd.Timestamp) -> pd.DataFrame:
@@ -437,12 +532,16 @@ def score(s: str, r: dict, split: str) -> dict:
               "overnight": int((T.nights > 0).sum())}
         if "sym" in T:
             i["by_pair"] = {k: [int(len(g)), float(g.R.mean())] for k, g in T.groupby("sym")}
+        if "slot" in T:
+            i["by_slot"] = {k: [int(len(g)), float(g.R.mean())] for k, g in T.groupby("slot")}
+            by = T[["R"]].assign(release=T.release.str.split("; ")).explode("release")
+            i["by_release"] = {k: [int(len(g)), float(g.R.mean())] for k, g in by.groupby("release")}
         if "R_de" in T:
             i["legs"] = {"DE30": float(T.R_de.mean()), "US30": float(T.R_us.mean())}
     return res | {"info": i}
 
 
-def run(period: str, only=("s1", "s2", "s3"), root: Path = EXPORT, out: Path = OUT) -> dict:
+def run(period: str, only=("s1", "s2", "s3", "s4"), root: Path = EXPORT, out: Path = OUT) -> dict:
     a, b, split = PERIODS[period]
     A, B = pd.Timestamp(a, tz="UTC"), pd.Timestamp(b, tz="UTC")
     done, cache = {}, {}
@@ -455,6 +554,9 @@ def run(period: str, only=("s1", "s2", "s3"), root: Path = EXPORT, out: Path = O
             p = out / f"gem2_{s}_seen" / "summary.json"
             if not (p.exists() and json.loads(p.read_text()).get("pass")):
                 print(f"{s}: 2016–2020 stays closed (it hasn't passed 2021–2026)", flush=True)
+                continue
+            if s == "s4" and a < us_releases.FIRST:
+                print("s4: 2016–2020 needs its release calendar committed first (registered Dec 26 2026)", flush=True)
                 continue
         bars, cover, bad = {}, {}, []
         for sym, (src, step) in NEED[s].items():
@@ -481,7 +583,9 @@ def run(period: str, only=("s1", "s2", "s3"), root: Path = EXPORT, out: Path = O
 def report(s: str, period: str, r: dict, cover: dict) -> str:
     a, b, split = PERIODS[period]
     i, md = r["info"], [f"# {NAMES[s]}, {period}: entries {a} → {(pd.Timestamp(b) - pd.Timedelta(days=1)).date()}", "",
-                        "Registered Dec 25 2026 before any data (research/contest/gemini_round2/PREREGISTRATION_2026-12-25.md). "
+                        "Registered before any data (research/contest/gemini_round2/PREREGISTRATION_"
+                        + ("S4_2026-12-26.md). " if s == "s4" else "2026-12-25.md" + (", amended Dec 26). " if s == "s3" else "). "))
+                        +
                         "Real OANDA bid/ask; R after the spread."
                         + (" One trade = the average of the two legs." if s == "s3" else ""), ""]
     funnel = ["", "Where the days went: " + ", ".join(f"{k} {v}" for k, v in i["funnel"].items() if v) + f", traded {r['n']}"]
@@ -505,6 +609,8 @@ def report(s: str, period: str, r: dict, cover: dict) -> str:
            "- by year: " + rows(i["by_year"]), "- by side: " + rows(i["by_side"])]
     if "by_pair" in i:
         md.append("- by pair: " + rows(i["by_pair"]))
+    if "by_slot" in i:
+        md += ["- by slot (New York): " + rows(i["by_slot"]), "- by release: " + rows(i["by_release"])]
     if "legs" in i:
         md.append("- by leg: " + ", ".join(f"{k} {_f(v)}" for k, v in i["legs"].items()))
     md += ["- exits: " + ", ".join(f"{k} {v}" for k, v in i["exits"].items())
@@ -515,7 +621,7 @@ def report(s: str, period: str, r: dict, cover: dict) -> str:
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description="Gemini's second set, strategies 1–3 (registered Dec 25 2026)")
+    ap = argparse.ArgumentParser(description="Gemini's second set (registered Dec 25 and 26 2026)")
     ap.add_argument("--period", choices=tuple(PERIODS), default="seen")
     ap.add_argument("--only", nargs="*", choices=tuple(RUN), default=[])
     a = ap.parse_args(argv)
