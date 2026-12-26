@@ -126,5 +126,6 @@ that.
 | assistant | received | strategies | where | status |
 |---|---|---|---|---|
 | Gemini | Dec 15 2026 | S1 NDQ noise-band momentum, S2 6-market daily trend, S3 US2000 opening fade | `research/contest/gemini/` | pre-registered Dec 15 (`PREREGISTRATION_2026-12-15.md`); `./fx.sh gemcontest seen` |
+| Gemini, second set | Dec 25 2026 | London fix fade, gold auction fade, DE30/US30 pair (a fourth, USDJPY after US releases, is being revised) | `research/contest/gemini_round2/` | 1 to 3 pre-registered Dec 25 (`PREREGISTRATION_2026-12-25.md`); `./fx.sh gem2 seen` |
 | ChatGPT | — | | | waiting |
 | Claude | — | | | waiting |
