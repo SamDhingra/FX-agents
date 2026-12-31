@@ -1,0 +1,28 @@
+{
+ "skipped": 376,
+ "n": 1461,
+ "avg_skipped": 0.07669494451340361,
+ "avg_kept": 0.04738444088446943,
+ "d": -0.01973805553527704,
+ "lo": -0.04129797578304347,
+ "hi": -0.0007038282275800723,
+ "halves": [
+  -0.0022527053245972907,
+  -0.03719948597822672
+ ],
+ "p_random": 0.7245,
+ "gates": {
+  "\u2265 100 days skipped": true,
+  "95% range above 0": false,
+  "both halves > 0": false,
+  "beats random skips (p < 0.05)": false,
+  "beats the free price version": false
+ },
+ "pass": false,
+ "free_d": -0.006490420811394835,
+ "free_skipped": 62,
+ "over_free": [
+  -0.03519378125749045,
+  0.004997853171072386
+ ]
+}
