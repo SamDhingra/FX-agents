@@ -653,6 +653,12 @@ PY
              BUILDKIT_PROGRESS=plain $DC build fxagents </dev/null >logs/gem2-build.log 2>&1 || { echo "build failed — see logs/gem2-build.log"; exit 1; }
              $DC run --rm --no-deps -T -e FX_MODE=sim fxagents nice -n 10 python -m fxagents.contest_gemini2 --period "$p_" --only "${@:3}" </dev/null || exit $?
              [[ -f "$HOME/.ssh/fx_results" ]] && ./fx.sh publish ;;
+  flowquote) # what the futures trades before each gold breakout entry would cost at Databento (registered Dec 31 2026,
+             # research/gold_flow/). Free and buys nothing. Needs DATABENTO_API_KEY in .env → data/year_test/gold_flow_quote/report.md
+             need_env; mkdir -p logs
+             BUILDKIT_PROGRESS=plain $DC build fxagents </dev/null >logs/flowquote-build.log 2>&1 || { echo "build failed — see logs/flowquote-build.log"; exit 1; }
+             $DC run --rm --no-deps -T -e FX_MODE=sim fxagents nice -n 10 python -m fxagents.gold_flow </dev/null || exit $?
+             [[ -f "$HOME/.ssh/fx_results" ]] && ./fx.sh publish ;;
   goldsmc)   # gold breakout × SMC zones and liquidity (registered Dec 17 2026, research/gold_smc/): entry filter, exit,
              # reversal. ./fx.sh goldsmc [seen|vault] → data/year_test/gold_smc_<period>/report.md (vault only after a seen pass)
              need_env; mkdir -p logs; p_="${2:-seen}"
