@@ -70,3 +70,10 @@ The price check came back at $5.11 for 1,461 windows. Sam approved the purchase 
 - **Complete data only:** the test refuses to run until every window is saved (a window priced at $0 is saved as empty). It runs once.
 - **Spending:** every request's quoted price is written to a ledger before it is sent, so a request that breaks and is repeated counts twice. A request
   that would take the ledger past $6 is not sent.
+
+## Outcome (Dec 31 2026): FAIL, closed
+
+376 of 1,461 days skipped; they averaged +0.077R against +0.047R for the days kept. Change per day -0.020R (95% range -0.041 to -0.001),
+halves -0.002 / -0.037, random skips p = 0.72, free price version -0.006R. Four of five gates failed. The 2016–2020 windows are not bought.
+Most of the loss is what skipping any 376 days of a profitable book costs (p = 0.72), so this is not evidence for the opposite rule either.
+31 days had too little data and were kept. Data requested: $5.11. This tested executed trades only, not the resting order book (depth).
