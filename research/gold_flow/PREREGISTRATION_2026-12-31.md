@@ -58,3 +58,15 @@ and side; days without enough data; share of volume with no side.
 
 `./fx.sh flowquote` → `data/year_test/gold_flow_quote/report.md`. It lists the windows and asks Databento's free price endpoint for each one,
 widened to whole 10 minutes as their documentation advises, so the total should come out slightly above the real bill.
+
+## Addendum (Dec 31 2026, before anything was bought)
+
+The price check came back at $5.11 for 1,461 windows. Sam approved the purchase with a hard stop at $6. Details the rules left open:
+
+- **Time:** a trade belongs to the minute it reached Databento (`ts_recv`), so nothing later than the fill minute's start is used.
+- **Free version (gate 5):** OANDA mid price, the last close before the fill minute minus the first open in the 15 minutes before it, times the
+  trade's side; skip when ≤ 0; a day with no prices there is kept. The rule passes gate 5 if its change per day is **higher** than the free version's.
+- **Change with no effect:** a kept day has change 0. The random skips of gate 4 are drawn from all days.
+- **Complete data only:** the test refuses to run until every window is saved (a window priced at $0 is saved as empty). It runs once.
+- **Spending:** every request's quoted price is written to a ledger before it is sent, so a request that breaks and is repeated counts twice. A request
+  that would take the ledger past $6 is not sent.
