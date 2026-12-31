@@ -42,6 +42,16 @@ def windows(m1: pd.DataFrame) -> pd.DataFrame:
     return w[["start", "end", "side"]]
 
 
+def gold() -> pd.DataFrame:
+    """The seen period's OANDA gold minutes."""
+    files = [Path("data/export") / s / "XAUUSD_M1.csv.gz" for s in SETS]
+    if missing := [str(f) for f in files if not f.exists()]:
+        raise SystemExit("gold prices missing: " + ", ".join(missing))
+    m1 = pd.concat([load(f) for f in files]).sort_index()
+    m1 = m1[~m1.index.duplicated()]
+    return m1[(m1.index >= pd.Timestamp(FIRST, tz="UTC")) & (m1.index < pd.Timestamp(END, tz="UTC"))]
+
+
 def price(client: httpx.Client, start: pd.Timestamp, end: pd.Timestamp, tries: int = 6, wait=time.sleep) -> float:
     """Dollars for one window, widened to whole 10 minutes."""
     q = WHAT | {"start": start.floor("10min").strftime("%Y-%m-%dT%H:%M"), "end": end.ceil("10min").strftime("%Y-%m-%dT%H:%M")}
@@ -108,12 +118,7 @@ def main(argv=None):
     key = os.environ.get("DATABENTO_API_KEY", "").strip()
     if not key:
         raise SystemExit("DATABENTO_API_KEY is not set. Add it to .env on this server (never in chat), then run this again.")
-    files = [Path("data/export") / s / "XAUUSD_M1.csv.gz" for s in SETS]
-    if missing := [str(f) for f in files if not f.exists()]:
-        raise SystemExit("gold prices missing: " + ", ".join(missing))
-    m1 = pd.concat([load(f) for f in files]).sort_index()
-    m1 = m1[~m1.index.duplicated()]
-    w = windows(m1[(m1.index >= pd.Timestamp(FIRST, tz="UTC")) & (m1.index < pd.Timestamp(END, tz="UTC"))])
+    w = windows(gold())
     print(f"{len(w):,} gold breakout entries; asking Databento for prices (free, nothing is bought) …", flush=True)
     try:
         with httpx.Client(auth=(key, ""), timeout=60) as c:

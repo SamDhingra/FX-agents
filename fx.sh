@@ -659,6 +659,17 @@ PY
              BUILDKIT_PROGRESS=plain $DC build fxagents </dev/null >logs/flowquote-build.log 2>&1 || { echo "build failed — see logs/flowquote-build.log"; exit 1; }
              $DC run --rm --no-deps -T -e FX_MODE=sim fxagents nice -n 10 python -m fxagents.gold_flow </dev/null || exit $?
              [[ -f "$HOME/.ssh/fx_results" ]] && ./fx.sh publish ;;
+  flowbuy)   # buy the futures trades priced by flowquote (Sam approved $5.11, hard stop $6, Dec 31 2026). Saved windows are never
+             # bought twice; run again to carry on → data/futures/gc_flow/ (stays on this server)
+             need_env; mkdir -p logs
+             BUILDKIT_PROGRESS=plain $DC build fxagents </dev/null >logs/flowbuy-build.log 2>&1 || { echo "build failed — see logs/flowbuy-build.log"; exit 1; }
+             $DC run --rm --no-deps -T -e FX_MODE=sim fxagents nice -n 10 python -m fxagents.gold_flow_buy </dev/null || exit $? ;;
+  flowtest)  # gold breakout × futures order flow (registered Dec 31 2026, research/gold_flow/), judged once on the bought data
+             # → data/year_test/gold_flow_seen/report.md
+             need_env; mkdir -p logs
+             BUILDKIT_PROGRESS=plain $DC build fxagents </dev/null >logs/flowtest-build.log 2>&1 || { echo "build failed — see logs/flowtest-build.log"; exit 1; }
+             $DC run --rm --no-deps -T -e FX_MODE=sim fxagents nice -n 10 python -m fxagents.gold_flow_judge </dev/null || exit $?
+             [[ -f "$HOME/.ssh/fx_results" ]] && ./fx.sh publish ;;
   goldsmc)   # gold breakout × SMC zones and liquidity (registered Dec 17 2026, research/gold_smc/): entry filter, exit,
              # reversal. ./fx.sh goldsmc [seen|vault] → data/year_test/gold_smc_<period>/report.md (vault only after a seen pass)
              need_env; mkdir -p logs; p_="${2:-seen}"
