@@ -1,0 +1,8 @@
+{
+ "usd": 5.11,
+ "windows": 1461,
+ "dataset": "GLBX.MDP3",
+ "schema": "trades",
+ "symbols": "GC.v.0",
+ "stype_in": "continuous"
+}
